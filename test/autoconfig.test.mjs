@@ -260,3 +260,115 @@ test('full DPS: "all" counts every enabled group, "export" keeps the exported (z
   assert.ok(all.fullDps.skills.some((s) => s.name === 'Storm Wave'))
   assert.equal(run('--full-dps=export').snapshot.stats.FullDPS ?? 0, 0)
 })
+
+test('setFullDps: only the main group (Storm Wave, #15) is about TotalDPS; every group is more; indexes out of range are ignored', { skip }, () => {
+  const f = join(dir, 'setfull.xml')
+  writeFileSync(f, refXml)
+  const run = (list) => JSON.parse(execFileSync(native, ['lua/cli.lua', f, `--set-full-dps=${list}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop())
+  const one = run('15')
+  assert.equal(one.error, undefined)
+  assert.equal(one.fullDps.mode, 'custom')
+  assert.equal(one.fullDps.included, 1)
+  assert.equal(one.fullDps.exportedTotal, 0, 'the export has no skill in Full DPS')
+  assert.ok(one.fullDps.skills.some((s) => s.name === 'Storm Wave'))
+  const dps = one.snapshot.stats.TotalDPS
+  // Storm Wave's own DPS plus its Ignite line: within a few percent of TotalDPS, not a multiple of it.
+  assert.ok(one.fullDps.total >= dps * 0.99 && one.fullDps.total < dps * 1.1, `full ${one.fullDps.total} vs total ${dps}`)
+  const all = run('1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,99')
+  assert.ok(all.fullDps.included > 1)
+  assert.ok(all.fullDps.total > all.snapshot.stats.TotalDPS)
+  assert.equal(all.snapshot.stats.TotalDPS, dps, 'the main skill and Config are untouched')
+})
+
+// ---- Reference rules on synthetic fixtures: ninja-default without Config, with its own Profane Ritual and Herald of
+// Thunder gems disabled (so the build has no reference skill), then the skill added back as a new socket group.
+const gemOff = (x, name) => x.replace(new RegExp(`(<Gem [^>]*)enabled="true"([^>]*nameSpec="${name}")`), '$1enabled="false"$2')
+const groupOf = (name) => new RegExp(`<Skill [^>]*>(?:(?!</Skill>)[\\s\\S])*nameSpec="${name}"[\\s\\S]*?</Skill>`).exec(bareXml)[0]
+const addGroup = (x, g) => x.replace('</SkillSet>', `${g}\n</SkillSet>`)
+const noRefXml = gemOff(gemOff(bareXml, 'Profane Ritual'), 'Herald of Thunder')
+// Not the main skill: keep the main skill as it is in the export.
+const asExtra = (g) => g.replace(/mainActiveSkill="\d+"/, 'mainActiveSkill="nil"').replace(/mainActiveSkillCalcs="\d+"/, 'mainActiveSkillCalcs="nil"')
+const profaneXml = addGroup(noRefXml, asExtra(groupOf('Profane Ritual')))
+const heraldXml = addGroup(noRefXml, asExtra(groupOf('Herald of Thunder')))
+// A mod line on an equipped Rare (Ghoul Desire, Implicits: 0): the reference rules scan item lines, not parsed mods.
+const withLine = (x, line) => {
+  const out = x.replace(/(<Item id="2">[\s\S]*?Implicits: 0\n)/, `$1${line}\n`)
+  assert.notEqual(out, x, 'fixture item 2 has Implicits: 0')
+  return out
+}
+const withInputs = (x, inputs) => x.replace(/(<ConfigSet [^>]*>)/, `$1${inputs}`)
+const where = (a, key) => (a.applied.some((x) => x.key === key) ? 'applied' : a.inert?.some((x) => x.key === key) ? 'inert' : a.suggested.some((x) => x.key === key) ? 'suggested' : 'none')
+const count = (a, key) => [...a.applied, ...(a.inert ?? []), ...a.suggested].filter((x) => x.key === key).length
+
+// Tier 1 reference rule: applied when its leave-one-out contribution is non-zero (its sign must then be positive here),
+// otherwise reported in `inert`; never in both, never suggested as well.
+function assertTier1(a, key, why) {
+  assert.equal(count(a, key), 1, `${key} reported once`)
+  const w = where(a, key)
+  assert.ok(w === 'applied' || w === 'inert', `${key} is ${w}`)
+  if (w === 'applied') {
+    const x = a.applied.find((e) => e.key === key)
+    const moved = Object.values(x.contribution ?? {})
+    assert.ok(moved.length > 0, `${key} applied without a measured contribution`)
+    assert.ok(moved.every((v) => v > 0), `${key} contribution ${JSON.stringify(x.contribution)}`)
+    assert.match(x.why, why)
+  }
+  return w
+}
+
+test('Profane Ritual: Profane Ground is applied (Tier 1) with a positive contribution only when the group is there', { skip, timeout: 600_000 }, () => {
+  const a = calc(profaneXml, '--auto-config').autoConfig
+  assert.equal(assertTier1(a, 'conditionEnemyOnProfaneGround', /Profane Ritual/), 'applied', 'this build has a consumer: +% DPS')
+  // Without the skill the toggle is only a generic consumer: never applied.
+  const none = calc(noRefXml, '--auto-config').autoConfig
+  assert.ok(!none.applied.some((x) => x.key === 'conditionEnemyOnProfaneGround'))
+})
+
+test('Herald of Thunder: Killed Shocked is suggested once with the Herald reason, never applied', { skip, timeout: 600_000 }, () => {
+  const a = calc(heraldXml, '--auto-config').autoConfig
+  assert.equal(count(a, 'conditionKilledShockedLast3Seconds'), 1, 'one entry per key (reference and generic rule are merged)')
+  const s = a.suggested.find((x) => x.key === 'conditionKilledShockedLast3Seconds')
+  assert.ok(s, `conditionKilledShockedLast3Seconds is ${where(a, 'conditionKilledShockedLast3Seconds')}`)
+  assert.equal(s.tier, 2)
+  assert.match(s.why, /Herald of Thunder/)
+  assert.ok(!a.applied.some((x) => x.key === 'conditionKilledShockedLast3Seconds'))
+})
+
+test('Armour Break and Critical Weakness: a source line makes them Tier 1 (applied, or inert when measured as nothing)', { skip, timeout: 600_000 }, () => {
+  const lines = withLine(withLine(noRefXml, 'Break Armour equal to 20% of Physical Damage dealt'), 'Hits Inflict Critical Weakness for 4 seconds')
+  const a = calc(lines, '--auto-config').autoConfig
+  assert.equal(assertTier1(a, 'conditionEnemyArmourBroken', /Armour Break/), 'applied')
+  assert.equal(assertTier1(a, 'conditionEnemyCriticalWeakness', /Critical Weakness/), 'applied')
+  // No source line: only a generic "a modifier depends on it" suggestion.
+  const none = calc(noRefXml, '--auto-config').autoConfig
+  for (const k of ['conditionEnemyArmourBroken', 'conditionEnemyCriticalWeakness']) assert.ok(!none.applied.some((x) => x.key === k), `${k} applied without a source`)
+})
+
+test('an input the export sets explicitly is never touched, whatever rule would fire', { skip, timeout: 600_000 }, () => {
+  const keys = ['conditionEnemyOnProfaneGround', 'conditionEnemyArmourBroken', 'conditionEnemyCriticalWeakness']
+  const x = withInputs(withLine(withLine(profaneXml, 'Break Armour equal to 20% of Physical Damage dealt'), 'Hits Inflict Critical Weakness for 4 seconds'),
+    keys.map((k, i) => `<Input boolean="${i === 0}" name="${k}"/>`).join(''))
+  const r = calc(x, '--auto-config')
+  for (const k of keys) assert.equal(count(r.autoConfig, k), 0, `${k} must not be applied, inert or suggested`)
+  assert.ok(r.autoConfig.applied.length > 0, 'other rules still run')
+})
+
+test('Combo: a Combo consumer outside the main skill is suggested, not inert; with Full DPS measured it is applied', { skip, timeout: 600_000 }, () => {
+  // Mantra of Destruction (group 13) requires 8 Combo; Storm Wave, the main skill, does not use it.
+  const f = join(dir, 'combo.xml')
+  writeFileSync(f, noRefXml)
+  const run = (...flags) => JSON.parse(execFileSync(native, ['lua/cli.lua', f, '--auto-config', ...flags], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop()).autoConfig
+  const main = run()
+  assert.ok(!main.applied.some((x) => x.key === 'multiplierCombo'))
+  assert.ok(!(main.inert ?? []).some((x) => x.key === 'multiplierCombo'), 'not inert: the main-skill measurement cannot see it')
+  const s = main.suggested.find((x) => x.key === 'multiplierCombo')
+  assert.ok(s, 'suggested')
+  assert.equal(s.tier, 2)
+  assert.equal(s.value, 8)
+  assert.match(s.why, /Mantra of Destruction/)
+  const full = run('--full-dps=all')
+  const a = full.applied.find((x) => x.key === 'multiplierCombo')
+  assert.ok(a, 'applied once Full DPS is measured')
+  assert.ok(a.contribution.FullDPS > 0)
+  assert.ok(!full.suggested.some((x) => x.key === 'multiplierCombo'))
+})

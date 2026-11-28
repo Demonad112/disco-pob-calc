@@ -33,6 +33,15 @@ local auto = flags["--auto-config=suggest"] and "suggest" or (flags["--auto-conf
 local fullDps = (flags["--full-dps=all"] and "all") or (flags["--full-dps=export"] and "export") or nil
 io.stdout:write(calc.calc(text, flags["--groups"] == true, { autoConfig = auto, overrides = overrides, fullDps = fullDps }), "\n")
 -- --then=key=value: calc.setConfig on the loaded build with these overrides (one more JSON line).
+-- --set-full-dps=1,3: calc.setFullDps on the loaded build with those socket group indexes (one more JSON line).
+for _, a in ipairs(arg or {}) do
+	local list = a:match("^%-%-set%-full%-dps=([%d,]*)$")
+	if list then
+		local idx = {}
+		for n in list:gmatch("%d+") do idx[#idx + 1] = tonumber(n) end
+		io.stdout:write(calc.setFullDps(idx), "\n")
+	end
+end
 local after, measures
 for _, a in ipairs(arg or {}) do
 	local k, v = a:match("^%-%-then=([%w_]+)=(.*)$")

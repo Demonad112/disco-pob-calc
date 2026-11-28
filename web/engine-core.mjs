@@ -66,6 +66,11 @@ export function wrapEngine(Module) {
       if (autoConfig) req.autoConfig = autoConfig === 'suggest' ? 'suggest' : 'apply' // JSON null would decode to dkjson.null (truthy in Lua)
       return JSON.parse(requestLua('setConfig', req))
     },
+    /** Include exactly the socket groups at `indexes` (1-based) in Full DPS on the loaded build and recalculate.
+     *  Returns { snapshot, mainSkill, fullDps: { mode: 'custom', total, skills, exportedTotal, included }, timings } or { error }. */
+    setFullDps(indexes) {
+      return JSON.parse(requestLua('setFullDps', { indexes: [...indexes] }))
+    },
     /** Measure Config options on the loaded build as configured now. specs: [{ key, values?: number[] }].
      *  Returns { measured: [{ key, effect | options | perUnit/total | trials }], ms } or { error }. */
     measure(specs) {

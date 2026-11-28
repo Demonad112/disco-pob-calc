@@ -155,7 +155,7 @@ async function main() {
     }
   }
   mkdirSync(join(DIST, 'data'), { recursive: true })
-  for (const f of ['affixes', 'gems']) copyFileSync(join(ROOT, `web/data/${f}.json`), join(DIST, `data/${f}.json`))
+  for (const f of ['affixes', 'gems', 'tree-nodes']) copyFileSync(join(ROOT, `web/data/${f}.json`), join(DIST, `data/${f}.json`))
   copyFileSync(join(ROOT, 'fixtures/oracle/ninja-default.code.txt'), join(DIST, 'sample-code.txt'))
   writeFileSync(join(DIST, '.nojekyll'), '')
 

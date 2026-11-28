@@ -198,6 +198,26 @@ function setConfig(opts) {
   }
 }
 
+// Same shape as setConfig() plus fullDps { mode: 'custom', total, skills, exportedTotal, included }.
+function setFullDps(indexes) {
+  const t0 = performance.now()
+  const r = engine.setFullDps(indexes)
+  const ms = performance.now() - t0
+  if (r.error) throw Object.assign(new Error(r.error), { kind: 'engine' })
+  return {
+    pobVersion: info.pobVersion,
+    pinCommit: info.pinCommit,
+    snapshot: r.snapshot,
+    mainSkill: r.mainSkill,
+    fullDps: r.fullDps,
+    groups: null,
+    ms: Math.round(ms),
+    cached: false,
+    timings: { engineMs: ms, totalMs: ms, engine: r.timings },
+    wasmHeapBytes: engine.heapBytes(),
+  }
+}
+
 function measure(specs) {
   const r = engine.measure(specs)
   if (r.error) throw Object.assign(new Error(r.error), { kind: 'engine' })
@@ -215,6 +235,9 @@ self.onmessage = async ({ data }) => {
     } else if (type === 'setConfig') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
       postMessage({ id, ok: true, result: setConfig({ autoConfig: data.autoConfig || false, overrides: data.overrides || null, trials: data.trials, catalog: data.catalog, deltas: data.deltas }) })
+    } else if (type === 'setFullDps') {
+      if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
+      postMessage({ id, ok: true, result: setFullDps(data.indexes || []) })
     } else if (type === 'measure') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
       postMessage({ id, ok: true, result: measure(data.specs || []) })
