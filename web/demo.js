@@ -8,6 +8,10 @@ const codeEl = $('code')
 const calcBtn = $('calc')
 const statusEl = $('status')
 const barFill = $('bar-fill')
+// Auto-config is off for now: its Config measurement recalculates Full DPS over every skill group on each trial
+// (minutes per calc in wasm). Flip to true to bring the checkbox back.
+const AUTO_CONFIG_ENABLED = false
+const autoOn = () => AUTO_CONFIG_ENABLED && $('autocfg').checked
 
 const fmtInt = (v) => (typeof v === 'number' ? Math.round(v).toLocaleString('en-US') : v ?? '–')
 const fmt1 = (v) => (typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 1 }) : v ?? '–')
@@ -118,7 +122,7 @@ function rerun() {
     return
   }
   const code = codeEl.value.trim()
-  if (loaded && loaded.code === code && loaded.auto === $('autocfg').checked && !$('groups').checked) reconfig()
+  if (loaded && loaded.code === code && loaded.auto === autoOn() && !$('groups').checked) reconfig()
   else run()
 }
 
@@ -138,7 +142,7 @@ async function run() {
     return
   }
   const groups = $('groups').checked
-  const autoConfig = $('autocfg').checked ? 'suggest' : false
+  const autoConfig = autoOn() ? 'suggest' : false
   busy = true
   dirty = false
   loaded = null
