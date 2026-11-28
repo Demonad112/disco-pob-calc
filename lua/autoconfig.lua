@@ -154,13 +154,31 @@ local function comboTarget(env)
 	return best, who
 end
 
+-- Profiling (opt-in, for development): M.prof = {} makes every recalc / fast trial add { n, t } under the current
+-- M.phase. Read it back from M.prof; lua/cli.lua prints it to stderr when POB_AUTOCONFIG_PROFILE is set.
+M.prof = nil
+M.phase = "other"
+M.slowTrials = false -- true: every trial is a full OnFrame recalculation (the reference the fast path is tested against)
+local function tick(kind, t0)
+	local p = M.prof
+	if p then
+		local k = M.phase .. "/" .. kind
+		local e = p[k]
+		if not e then e = { n = 0, t = 0 }; p[k] = e end
+		e.n = e.n + 1
+		e.t = e.t + (pobhost.now() - t0)
+	end
+end
+
 -- Recalculate the main output the way groups_lib.select does. Returns an error string or nil.
 local function recalc(pob)
+	local t0 = M.prof and pobhost.now()
 	launch.promptMsg = nil
 	build.configTab:BuildModList()
 	build.modFlag = true
 	build.buildFlag = true
 	local ok, err = pcall(runCallback, "OnFrame")
+	if t0 then tick("recalc", t0) end
 	if not ok then return pob.strip(tostring(err)) end
 	if launch.promptMsg then return pob.strip(launch.promptMsg) end
 	return nil
@@ -168,10 +186,61 @@ end
 
 M.recalc = recalc
 
-local function out(k)
-	local o = build.calcsTab.mainOutput
+-- Does any socket group count in Full DPS? (calcFullDPS only calculates skills of included groups.)
+local function anyFullDps()
+	for _, g in ipairs(build.skillsTab and build.skillsTab.socketGroupList or {}) do
+		if g.includeInFullDPS and g.enabled ~= false then return true end
+	end
+	return false
+end
+
+-- Fast trial: what a recalculation would give for the Config inputs as they are now, without PoB's OnFrame.
+-- OnFrame -> CalcsTab:BuildOutput runs the MAIN pass and a second CALCS pass, two calculator builds (node, misc), and a
+-- Full DPS roll-up for each of those four; a trial reads the MAIN player output only. So this does what the MAIN pass
+-- of Calcs.buildOutput does, and nothing else: rebuild the Config mod list, wipe the global skill cache (OnFrame does
+-- when buildFlag is set), initEnv + perform, and calcFullDPS only when wantFull (and some group is included).
+-- Returns the output table of that pass, or nil and an error string. Neither calcsTab.mainOutput nor mainEnv change:
+-- the caller ends with a normal recalc(pob) so PoB's own state (and every snapshot) comes from the full path.
+local function fastStats(pob, wantFull)
+	if M.slowTrials then
+		-- Reference path (tests, profiling): the full OnFrame recalculation, as every trial did before fastStats.
+		local err = recalc(pob)
+		return (not err) and build.calcsTab.mainOutput or nil, err
+	end
+	local t0 = M.prof and pobhost.now()
+	launch.promptMsg = nil
+	build.configTab:BuildModList()
+	wipeGlobalCache()
+	local ok, res = pcall(function()
+		local calcs = build.calcsTab.calcs
+		local env, cachedPlayerDB, cachedEnemyDB, cachedMinionDB = calcs.initEnv(build, "MAIN")
+		calcs.perform(env)
+		local o = env.player.output
+		if wantFull then
+			if anyFullDps() then
+				local f = calcs.calcFullDPS(build, "CALCULATOR", {}, { cachedPlayerDB = cachedPlayerDB, cachedEnemyDB = cachedEnemyDB, cachedMinionDB = cachedMinionDB, env = nil })
+				o.SkillDPS, o.FullDPS, o.FullDotDPS = f.skills, f.combinedDPS, f.TotalDotDPS
+			else
+				o.SkillDPS, o.FullDPS, o.FullDotDPS = {}, 0, 0 -- what calcFullDPS returns when no group is included
+			end
+		end
+		return o
+	end)
+	if t0 then tick(wantFull and "fast+full" or "fast", t0) end
+	if not ok then return nil, pob.strip(tostring(res)) end
+	if launch.promptMsg then return nil, pob.strip(launch.promptMsg) end
+	return res, nil
+end
+
+M.fastStats = fastStats -- tests compare it with the OnFrame path (slowTrials)
+
+local function num(o, k)
 	local v = o and o[k]
 	return type(v) == "number" and v == v and v or nil
+end
+
+local function out(k)
+	return num(build.calcsTab.mainOutput, k)
 end
 
 local function configVars()
@@ -572,9 +641,9 @@ local MAX_TRIALS = 12
 -- Measured before everything else: options that change the numbers for every build.
 local PRIORITY = { enemyIsBoss = true, enemyLevel = true }
 
-local function snap()
+local function snap(o)
 	local t = {}
-	for _, k in ipairs(STATS) do t[k] = out(k) end
+	for _, k in ipairs(STATS) do t[k] = num(o, k) end
 	return t
 end
 
@@ -589,16 +658,23 @@ local function diff(pob, base, now)
 	return pob.object(d)
 end
 
--- Set one input, recalculate, read the stats, restore. Returns stats, or nil and PoB's error.
+-- Set one input, calculate it (fastStats: no Full DPS, the catalog's stats don't include it), read the stats,
+-- restore. Returns stats, or nil and PoB's error. Leaves calcsTab as it was: the caller ends with recalc(pob).
 local function trial(pob, key, value, budget)
 	local input = build.configTab.input
 	local old = input[key]
 	input[key] = value
 	budget.n = budget.n + 1
-	local err = recalc(pob)
-	local s = (not err) and snap() or nil
+	local o, err = fastStats(pob, false)
+	local s = o and snap(o) or nil
 	input[key] = old
 	return s, err
+end
+
+-- The stats of the build as it is now, through the same path as the trials (so a diff compares like with like).
+local function baseSnap(pob)
+	local o = fastStats(pob, false)
+	return snap(o or build.calcsTab.mainOutput)
 end
 
 local TYPES = { check = true, count = true, countAllowZero = true, integer = true, float = true, list = true }
@@ -673,8 +749,9 @@ function M.catalog(pob, applied, overrides, exported, trials)
 	local entries = {}
 	local budget = { n = 0 }
 	local ok, varList = pcall(LoadModule, "Modules/ConfigOptions")
-	if not ok or type(varList) ~= "table" then return entries, 0 end
-	local base = snap()
+	if not ok or type(varList) ~= "table" then recalc(pob) return entries, 0 end
+	M.phase = "catalog"
+	local base = baseSnap(pob) -- also rebuilds ct.modList for the inputs as they are (earlier trials left theirs behind)
 	local sectionName
 	local showAll = ct.toggleConfigs
 	ct.toggleConfigs = false -- only options PoB would show for this build, not the 'show all' view
@@ -745,7 +822,8 @@ function M.measure(pob, specs)
 	if not ok or type(varList) ~= "table" then return {} end
 	local byKey = {}
 	for _, v in ipairs(varList) do if v.var then byKey[v.var] = v end end
-	local base = snap()
+	M.phase = "measure"
+	local base = baseSnap(pob)
 	local budget = { n = 0 }
 	local res = {}
 	for _, sp in ipairs(specs or {}) do
@@ -792,6 +870,7 @@ function M.run(pob, level, overrides, opts)
 	for k, v in pairs(overrides) do
 		if v ~= nil and not (type(v) == "table") then ct.input[k] = v; manual[k] = true end
 	end
+	M.phase = "overrides"
 	if next(manual) then
 		local err = recalc(pob)
 		if err then
@@ -800,6 +879,7 @@ function M.run(pob, level, overrides, opts)
 			manual = {}
 		end
 	end
+	M.phase = "detect"
 	local det = level and M.detect(wantDeltas) or { apply = {}, suggest = {} }
 	local result = {
 		baselineDPS = out("TotalDPS"), configuredDPS = out("TotalDPS"),
@@ -810,8 +890,10 @@ function M.run(pob, level, overrides, opts)
 	local baseFull = out("FullDPS")
 	result.baselineFullDPS, result.configuredFullDPS = baseFull, baseFull
 	if #det.apply > 0 then
+		M.phase = "tier1"
 		for _, r in ipairs(det.apply) do input[r.key] = r.value end
-		local err = recalc(pob)
+		-- Trials go through fastStats; the one normal recalc comes after the last of them (err2 below).
+		local allOn, err = fastStats(pob, true)
 		if err then
 			-- Roll back so a bad toggle can't leave the build half-configured.
 			for _, r in ipairs(det.apply) do input[r.key] = nil end
@@ -821,19 +903,20 @@ function M.run(pob, level, overrides, opts)
 		end
 		-- Leave-one-out: each applied input's contribution on top of the others. One that moves none of TotalDPS /
 		-- FullDPS / TotalEHP is taken back out (reported in `inert`): the build has a consumer for it on paper only.
+		M.phase = "leave-one-out"
 		local full = {}
-		for _, k in ipairs(MEASURE_STATS) do full[k] = out(k) end
+		for _, k in ipairs(MEASURE_STATS) do full[k] = num(allOn, k) end
 		local kept = {}
 		result.inert = {}
 		for _, r in ipairs(det.apply) do
 			input[r.key] = nil
-			local e = recalc(pob)
+			local o, e = fastStats(pob, true)
 			local entry = { key = r.key, value = r.value, source = r.source, why = r.why or r.source, tier = 1, judge = r.judge }
 			local moved = e ~= nil -- a failed trial is kept (not proof of "no change") and shown
 			if e then entry.error = e else
 				entry.contribution = {}
 				for _, k in ipairs(MEASURE_STATS) do
-					local a, b = out(k), full[k]
+					local a, b = num(o, k), full[k]
 					if a and b then
 						local pct = a ~= 0 and (b / a - 1) * 100 or (b ~= 0 and math.huge or 0)
 						if math.abs(pct) >= INERT_PCT then moved = true; entry.contribution[k] = round(pct) end
@@ -844,6 +927,7 @@ function M.run(pob, level, overrides, opts)
 			input[r.key] = r.value
 			if moved then kept[#kept + 1] = entry else result.inert[#result.inert + 1] = entry; input[r.key] = nil end
 		end
+		M.phase = "tier1-final"
 		local err2 = recalc(pob)
 		if err2 then result.error = err2 end
 		result.configuredDPS = out("TotalDPS")
@@ -866,6 +950,7 @@ function M.run(pob, level, overrides, opts)
 			end
 		end
 	end
+	M.phase = "tier2"
 	local baseDPS, baseEHP = result.configuredDPS, result.configuredEHP
 	local ranTrial = false
 	for _, r in ipairs(det.suggest) do
@@ -875,8 +960,9 @@ function M.run(pob, level, overrides, opts)
 		if (wantDeltas or r.requireGain) and baseDPS then
 			input[r.key] = r.value
 			ranTrial = true
-			if not recalc(pob) then
-				local dps, ehp = out("TotalDPS"), out("TotalEHP")
+			local o, terr = fastStats(pob, false)
+			if not terr then
+				local dps, ehp = num(o, "TotalDPS"), num(o, "TotalEHP")
 				d = {
 					dpsDelta = dps and round(dps - baseDPS),
 					dpsDeltaPct = (dps and baseDPS ~= 0) and round((dps / baseDPS - 1) * 100) or nil,
@@ -894,7 +980,8 @@ function M.run(pob, level, overrides, opts)
 		if r.requireGain or (wantDeltas and d and d.dpsDelta ~= nil) then keep = gain end
 		if keep then result.suggested[#result.suggested + 1] = s end
 	end
-	if ranTrial then recalc(pob) end -- leave the build as configured by Tier 1
+	-- Leave the build as configured by Tier 1 (the catalog ends with its own recalc, so it needs none before it).
+	if ranTrial and not wantCatalog then M.phase = "settle"; recalc(pob) end
 	if wantCatalog then
 		local applied = {}
 		for _, a in ipairs(result.applied) do applied[a.key] = true end

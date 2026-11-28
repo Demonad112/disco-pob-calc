@@ -29,6 +29,9 @@ for _, a in ipairs(arg or {}) do
 		if v == "true" then overrides[k] = true elseif v == "false" then overrides[k] = false else overrides[k] = tonumber(v) or v end
 	end
 end
+local profile = os.getenv("POB_AUTOCONFIG_PROFILE")
+if profile then calc.autoconfig.prof = {} end
+if os.getenv("POB_AUTOCONFIG_SLOW") then calc.autoconfig.slowTrials = true end
 local auto = flags["--auto-config=suggest"] and "suggest" or (flags["--auto-config"] and "apply") or nil
 local fullDps = (flags["--full-dps=all"] and "all") or (flags["--full-dps=export"] and "export") or nil
 io.stdout:write(calc.calc(text, flags["--groups"] == true, { autoConfig = auto, overrides = overrides, fullDps = fullDps }), "\n")
@@ -59,3 +62,12 @@ for _, a in ipairs(arg or {}) do
 end
 if after then io.stdout:write(calc.setConfig({ autoConfig = auto, overrides = after, catalog = false, trials = 0 }), "\n") end
 if measures then io.stdout:write(calc.measure(measures), "\n") end
+if profile then
+	local keys = {}
+	for k in pairs(calc.autoconfig.prof) do keys[#keys + 1] = k end
+	table.sort(keys)
+	for _, k in ipairs(keys) do
+		local e = calc.autoconfig.prof[k]
+		io.stderr:write(string.format("[profile] %-26s n=%-4d %9.1f ms  %8.1f ms each\n", k, e.n, e.t, e.t / e.n))
+	end
+end
