@@ -635,9 +635,9 @@ end
 --   check: the stat change of flipping it. list: every alternative vs the selected one. count: +1 vs now (per extra
 --   unit) and, when set, now vs 0; or, for the values the caller names, each of them vs now.
 local STATS = { "TotalDPS", "CombinedDPS", "TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "EvadeChance", "EffectiveBlockChance", "PhysicalDamageReduction" }
--- Each trial is a full PoB recalculation (~0.4 s in WASM), so the first response measures only this many; everything
--- else is listed and measured when the page asks (M.measure).
-local MAX_TRIALS = 12
+-- Each trial is a fast MAIN-pass calculation (fastStats, ~20 ms native), so the first response measures this many;
+-- everything else is listed and measured when the page asks (M.measure).
+local MAX_TRIALS = 40
 -- Measured before everything else: options that change the numbers for every build.
 local PRIORITY = { enemyIsBoss = true, enemyLevel = true }
 
@@ -787,11 +787,11 @@ function M.catalog(pob, applied, overrides, exported, trials)
 		end
 	end
 	ct.toggleConfigs = showAll
-	-- Measure the priority options first, then what the build already uses, then toggles, lists, counts.
-	-- The build's own inputs (manual / auto / export) go first, then unset PRIORITY options, then the rest.
-	local rank = { manual = 0, auto = 0, export = 0, available = 2 }
+	-- PRIORITY options first (whatever their state: a build with many inputs of its own must not starve them), then
+	-- the build's own inputs (manual / auto / export), then the rest; within a rank toggles, lists, counts.
+	local rank = { manual = 1, auto = 1, export = 1, available = 2 }
 	local trank = { check = 0, list = 1, count = 2 }
-	local function r(c) return (PRIORITY[c.e.key] and c.e.state == "available") and 1 or rank[c.e.state] end
+	local function r(c) return PRIORITY[c.e.key] and 0 or rank[c.e.state] end
 	local order = {}
 	for i, c in ipairs(cands) do order[i] = c end
 	table.sort(order, function(a, b)

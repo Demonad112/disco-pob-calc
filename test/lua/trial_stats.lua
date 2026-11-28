@@ -5,12 +5,12 @@
 local root = pobhost.getcwd()
 local calc = dofile(root .. "/lua/calc.lua")
 local ac = calc.autoconfig
-local json = require("dkjson")
 local file, mode = arg[1], arg[2] or "export"
 local f = assert(io.open(file, "rb"))
 local text = f:read("*a")
 f:close()
 io.stdout:write(calc.init({ vendor = root .. "/vendor/pob2" }), "\n")
+local json = require("dkjson") -- on package.path once calc.init has set it
 if not text:find("^%s*<") then
 	local compact = text:gsub("%s", ""):gsub("^%?+", ""):gsub("%?+$", "")
 	local raw = require("base64").decode((compact:gsub("-", "+"):gsub("_", "/")))
