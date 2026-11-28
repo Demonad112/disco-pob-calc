@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { sameValue } from './compare.mjs'
 import { decodePobCode } from '../web/decode.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
@@ -372,3 +373,34 @@ test('Combo: a Combo consumer outside the main skill is suggested, not inert; wi
   assert.ok(a.contribution.FullDPS > 0)
   assert.ok(!full.suggested.some((x) => x.key === 'multiplierCombo'))
 })
+
+// Trials (leave-one-out, Tier 2 deltas, catalog, measure) calculate through autoconfig.fastStats: the MAIN pass of
+// calcs.buildOutput (initEnv + perform, calcFullDPS on request) instead of PoB's whole OnFrame. test/lua/trial_stats.lua
+// sets a handful of Config keys and takes the player output both ways; every numeric output must agree.
+for (const mode of ['export', 'all']) {
+  test(`fast trial stats equal the OnFrame path (fullDps '${mode}')`, { skip, timeout: 600_000 }, () => {
+    const out = execFileSync(native, ['test/lua/trial_stats.lua', ROOT + 'fixtures/oracle/ninja-default.code.txt', mode], {
+      cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const rows = out.trim().split('\n').slice(1).map((l) => JSON.parse(l))
+    assert.ok(rows.length >= 6)
+    const base = rows[0]
+    let moved = 0
+    for (const r of rows) {
+      assert.equal(r.fastError, undefined, `${r.label}: ${r.fastError}`)
+      assert.equal(r.slowError, undefined, `${r.label}: ${r.slowError}`)
+      let compared = 0
+      for (const [k, v] of Object.entries(r.fast)) {
+        assert.ok(k in r.slow, `${r.label}: ${k} missing from the OnFrame path`)
+        assert.ok(sameValue(v, r.slow[k]), `${r.label}: ${k} fast ${v} vs OnFrame ${r.slow[k]}`)
+        compared++
+      }
+      assert.ok(compared > 200, `${r.label}: only ${compared} outputs compared`)
+      for (const k of ['TotalDPS', 'CombinedDPS', 'TotalEHP', 'FullDPS']) assert.ok(k in r.fast, `${r.label}: ${k} read`)
+      if (r !== base && !sameValue(r.fast.TotalDPS, base.fast.TotalDPS)) moved++
+    }
+    assert.ok(moved >= 2, 'the keys chosen change the numbers (the comparison is not trivially A vs A)')
+    if (mode === 'all') assert.ok(base.fast.FullDPS > 0, 'Full DPS covers every group')
+    else assert.equal(base.fast.FullDPS, 0)
+  })
+}
