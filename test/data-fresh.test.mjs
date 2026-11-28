@@ -29,4 +29,5 @@ test('tree-nodes.json carries the pin stamp and names nodes of the latest tree',
   assert.equal(data.source?.pob2Commit, pinned, 'tree-nodes.json is stale - run npm run extract')
   const latest = Object.keys(data.versions).sort().pop()
   assert.equal(data.versions[latest][65204], 'Overflowing Power')
+  assert.equal(data.versions[latest][1], undefined, 'class names (classes={ [1]={ name=... } }) are not node names')
 })

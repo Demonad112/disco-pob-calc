@@ -16,7 +16,11 @@ export const SCHEMA = 1
 function namesOf(text) {
   const out = {}
   let id = null
+  let section = null // the top-level table (`\tnodes={`, `\tclasses={`, ...): classes also have `[n]={ name=... }` entries
   for (const line of text.split('\n')) {
+    const top = /^\t([A-Za-z_]+)=\{$/.exec(line)
+    if (top) section = top[1]
+    if (section !== 'nodes') continue
     const open = /^\t\t\[(\d+)\]=\{$/.exec(line)
     if (open) {
       id = open[1]
