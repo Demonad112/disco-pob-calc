@@ -660,11 +660,18 @@ end
 
 -- Set one input, calculate it (fastStats: no Full DPS, the catalog's stats don't include it), read the stats,
 -- restore. Returns stats, or nil and PoB's error. Leaves calcsTab as it was: the caller ends with recalc(pob).
+-- M.run's Tier 2 trials leave their stats here (key -> value -> stats) when the catalog follows: same build, same
+-- inputs, so the catalog's trial of that key and value would recalculate the same thing. A hit still counts against
+-- the budget, so the catalog measures exactly the entries it would without the cache. Cleared when the catalog ends.
+local trialCache = nil
+
 local function trial(pob, key, value, budget)
 	local input = build.configTab.input
+	budget.n = budget.n + 1
+	local hit = trialCache and trialCache[key] and trialCache[key][value]
+	if hit then return hit end
 	local old = input[key]
 	input[key] = value
-	budget.n = budget.n + 1
 	local o, err = fastStats(pob, false)
 	local s = o and snap(o) or nil
 	input[key] = old
@@ -749,7 +756,7 @@ function M.catalog(pob, applied, overrides, exported, trials)
 	local entries = {}
 	local budget = { n = 0 }
 	local ok, varList = pcall(LoadModule, "Modules/ConfigOptions")
-	if not ok or type(varList) ~= "table" then recalc(pob) return entries, 0 end
+	if not ok or type(varList) ~= "table" then trialCache = nil; recalc(pob) return entries, 0 end
 	M.phase = "catalog"
 	local base = baseSnap(pob) -- also rebuilds ct.modList for the inputs as they are (earlier trials left theirs behind)
 	local sectionName
@@ -810,6 +817,7 @@ function M.catalog(pob, applied, overrides, exported, trials)
 		-- Hide unset options that were measured and change nothing; keep anything set and anything not measured yet.
 		if not e.measured or e.state ~= "available" or hasEffect(e) then entries[#entries + 1] = e end
 	end
+	trialCache = nil
 	recalc(pob) -- leave the build as configured
 	return entries, unmeasured
 end
@@ -888,6 +896,7 @@ function M.run(pob, level, overrides, opts)
 	}
 	local input = build.configTab.input
 	local baseFull = out("FullDPS")
+	local settle = false -- calcsTab no longer matches the inputs: a normal recalc must end the run
 	result.baselineFullDPS, result.configuredFullDPS = baseFull, baseFull
 	if #det.apply > 0 then
 		M.phase = "tier1"
@@ -927,12 +936,15 @@ function M.run(pob, level, overrides, opts)
 			input[r.key] = r.value
 			if moved then kept[#kept + 1] = entry else result.inert[#result.inert + 1] = entry; input[r.key] = nil end
 		end
+		-- The configured stats, through the fast path (equal to OnFrame's MAIN output); PoB's own state is restored by
+		-- the one normal recalc at the end (the catalog's, or "settle" below).
 		M.phase = "tier1-final"
-		local err2 = recalc(pob)
+		local fin, err2 = fastStats(pob, true)
 		if err2 then result.error = err2 end
-		result.configuredDPS = out("TotalDPS")
-		result.configuredEHP = out("TotalEHP")
-		result.baselineFullDPS, result.configuredFullDPS = baseFull, out("FullDPS")
+		settle = true
+		result.configuredDPS = fin and num(fin, "TotalDPS") or out("TotalDPS")
+		result.configuredEHP = fin and num(fin, "TotalEHP") or out("TotalEHP")
+		result.baselineFullDPS, result.configuredFullDPS = baseFull, fin and num(fin, "FullDPS") or out("FullDPS")
 		result.applied = kept
 	end
 	-- Combo is usually consumed by a skill that is not the main one (Mantra of Destruction needs 8). With Full DPS not
@@ -953,6 +965,7 @@ function M.run(pob, level, overrides, opts)
 	M.phase = "tier2"
 	local baseDPS, baseEHP = result.configuredDPS, result.configuredEHP
 	local ranTrial = false
+	trialCache = wantCatalog and {} or nil
 	for _, r in ipairs(det.suggest) do
 		local s = { key = r.key, value = r.value, source = r.source, why = r.why or r.source, tier = 2, judge = r.judge }
 		-- A GUARDED state (Low Life / Low ES / Stunned) is measured even without "suggest": it is only reported on a gain.
@@ -961,6 +974,10 @@ function M.run(pob, level, overrides, opts)
 			input[r.key] = r.value
 			ranTrial = true
 			local o, terr = fastStats(pob, false)
+			if trialCache and o then
+				trialCache[r.key] = trialCache[r.key] or {}
+				trialCache[r.key][r.value] = snap(o)
+			end
 			if not terr then
 				local dps, ehp = num(o, "TotalDPS"), num(o, "TotalEHP")
 				d = {
@@ -981,12 +998,12 @@ function M.run(pob, level, overrides, opts)
 		if keep then result.suggested[#result.suggested + 1] = s end
 	end
 	-- Leave the build as configured by Tier 1 (the catalog ends with its own recalc, so it needs none before it).
-	if ranTrial and not wantCatalog then M.phase = "settle"; recalc(pob) end
+	if (ranTrial or settle) and not wantCatalog then M.phase = "settle"; recalc(pob) end
 	if wantCatalog then
 		local applied = {}
 		for _, a in ipairs(result.applied) do applied[a.key] = true end
 		local ok, cat, unmeasured = pcall(M.catalog, pob, applied, manual, exported, opts.trials)
-		if ok then result.catalog = cat; result.unmeasured = unmeasured else result.catalogError = pob.strip(tostring(cat)); recalc(pob) end
+		if ok then result.catalog = cat; result.unmeasured = unmeasured else trialCache = nil; result.catalogError = pob.strip(tostring(cat)); recalc(pob) end
 	end
 	return result
 end
