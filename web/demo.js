@@ -1,5 +1,5 @@
 // Demo page for pob-calc.js: paste a code, see PoB's numbers and how long each step took.
-import { calc, decode, init, measure, setConfig } from './pob-calc.js'
+import { calc, decode, init, measure, setConfig, setFullDps } from './pob-calc.js'
 import { renderModel } from './panels.js'
 
 const $ = (id) => document.getElementById(id)
@@ -100,6 +100,13 @@ let busy = false // a calc or Config change is running
 let dirty = false // a control changed meanwhile
 let gen = 0 // bumps on every Config change; background measurements of an older Config are dropped
 let pendingMeasure = 0
+// Full DPS selection: 1-based socket group indexes ticked on the page; fullApplied is the selection the engine holds
+// (calc with fullDps 'all' = every enabled group with an active skill). lastFull keeps the exported total across Config changes.
+let fullSel = null
+let fullApplied = ''
+let lastFull = null
+const selKey = (set) => [...set].sort((a, b) => a - b).join(',')
+const defaultSel = (m) => new Set((m?.skills.groups ?? []).filter((g) => g.enabled && g.active.length).map((g) => g.index + 1))
 window.__pobPending = 0
 
 function rerun() {
@@ -139,9 +146,13 @@ async function run() {
   showModel(code)
   const t0 = performance.now()
   try {
-    const r = await calc(code, { groups, autoConfig, fullDps: 'all', overrides: lastCode === code ? overrides : (overrides = {}) })
+    let r = await calc(code, { groups, autoConfig, fullDps: 'all', overrides: lastCode === code ? overrides : (overrides = {}) })
+    if (lastCode !== code || !fullSel) fullSel = defaultSel(r.model ?? lastModel)
     lastCode = code
     if (!groups) loaded = { code, auto: !!autoConfig }
+    lastFull = r.fullDps
+    fullApplied = selKey(defaultSel(r.model ?? lastModel))
+    if (!groups) r = await applyFull(r)
     const wall = performance.now() - t0
     calcCount++
     const label = calcCount === 1 ? 'First calc' : 'Last calc'
@@ -169,7 +180,8 @@ async function reconfig() {
   setStatus('Applying the Config change…')
   const t0 = performance.now()
   try {
-    const r = await setConfig({ autoConfig: loaded.auto ? 'suggest' : false, overrides, trials: 0, catalog: true, deltas: false })
+    let r = await setConfig({ autoConfig: loaded.auto ? 'suggest' : false, overrides, trials: 0, catalog: true, deltas: false })
+    r = await applyFull(r)
     const wall = performance.now() - t0
     const e = r.timings.engine
     setTiming('Last Config change (build stays loaded)', ms(wall), `reset + recalculation ${ms(e.load)} · snapshot ${ms(e.snapshot)}`)
@@ -180,6 +192,40 @@ async function reconfig() {
     refreshMeasured(g)
   } catch (e) {
     loaded = null // the engine dropped the build; the next change reloads it
+    setStatus(`PoB could not apply this change: ${e.message}`, true)
+  } finally {
+    afterRun()
+  }
+}
+
+// Make the engine's Full DPS selection match the ticks (a no-op when it already does); merges the result into `r`.
+async function applyFull(r) {
+  if (!fullSel || selKey(fullSel) === fullApplied) return r
+  const f = await setFullDps([...fullSel])
+  fullApplied = selKey(fullSel)
+  lastFull = f.fullDps
+  return { ...r, snapshot: f.snapshot, mainSkill: f.mainSkill, fullDps: f.fullDps }
+}
+
+// A tick changed on an idle page: only the Full DPS recalculation runs. While busy, the change is queued like any
+// Config change (the run in flight ends by applying the selection).
+async function fullToggled() {
+  if (busy || !loaded) {
+    if (busy) dirty = true
+    return
+  }
+  busy = true
+  calcBtn.disabled = true
+  setStatus('Recalculating Full DPS…')
+  const t0 = performance.now()
+  try {
+    const r = await applyFull({ ...window.__pobResult })
+    const wall = performance.now() - t0
+    setTiming('Last Full DPS change (build stays loaded)', ms(wall))
+    render({ ...window.__pobResult, snapshot: r.snapshot, mainSkill: r.mainSkill, fullDps: r.fullDps, autoConfig: window.__pobResult.autoConfig })
+    setStatus(`Full DPS recalculated in ${ms(wall)}.`)
+  } catch (e) {
+    loaded = null
     setStatus(`PoB could not apply this change: ${e.message}`, true)
   } finally {
     afterRun()
@@ -496,6 +542,45 @@ function render(r) {
   window.__pobResult = r
 }
 
+function fullSelection(r) {
+  const model = r.model ?? lastModel
+  const groups = model?.skills.groups ?? []
+  const box = document.createElement('div')
+  box.id = 'full-select'
+  if (!groups.length) return box
+  const locked = !loaded // calculated with "every skill group": the engine no longer holds the build
+  const sel = fullSel ?? defaultSel(model)
+  const t = document.createElement('table')
+  t.className = 'skills'
+  t.innerHTML = '<thead><tr><th>Full DPS</th><th>#</th><th>Skill group</th></tr></thead>'
+  const body = document.createElement('tbody')
+  for (const g of groups) {
+    const usable = g.enabled && g.active.length > 0
+    const tr = document.createElement('tr')
+    if (!usable) tr.className = 'off'
+    const cb = mk('input', { type: 'checkbox', className: 'full-check', checked: sel.has(g.index + 1), disabled: locked || !usable, title: usable ? '' : 'disabled or no active skill' })
+    cb.dataset.group = g.index + 1
+    cb.addEventListener('change', () => {
+      fullSel ??= defaultSel(model)
+      if (cb.checked) fullSel.add(g.index + 1)
+      else fullSel.delete(g.index + 1)
+      fullToggled()
+    })
+    tr.append(mk('td', {}, cb), mk('td', { textContent: g.index + 1 }), mk('td', { textContent: g.active.map((a) => a.name).join(', ') || g.label || '–' }))
+    body.append(tr)
+  }
+  t.append(body)
+  const total = r.snapshot.stats?.FullDPS
+  const exported = (r.fullDps ?? lastFull)?.exportedTotal
+  const totals = mk('div', { className: 'meta', id: 'full-totals' },
+    mk('div', { id: 'full-exported', textContent: `As exported: ${fmtInt(exported ?? 0)}` }),
+    mk('div', { id: 'full-selected', textContent: `Selected skills (theoretical sum): ${fmtInt(total ?? 0)}` }))
+  box.append(Object.assign(document.createElement('div'), { className: 'table-scroll' }), totals)
+  box.firstChild.append(t)
+  if (locked) box.append(mk('p', { className: 'meta', textContent: 'Selection is available when “Recalculate every skill group” is off.' }))
+  return box
+}
+
 function renderSkills(r) {
   const wrap = $('skills')
   const rows = r.groups?.rows
@@ -531,6 +616,7 @@ function renderSkills(r) {
   } else {
     wrap.replaceChildren(Object.assign(document.createElement('p'), { className: 'meta', textContent: 'Only the main skill is calculated by default. Tick “Recalculate every skill group” and calculate again for DPS per skill group.' }))
   }
+  wrap.prepend(fullSelection(r))
 }
 
 $('sample').addEventListener('click', async () => {

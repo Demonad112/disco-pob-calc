@@ -16,6 +16,8 @@ local M = { pob = pob }
 -- build stays loaded so setConfig can start from the export again without decoding and loading it a second time.
 -- nil when nothing is loaded or the build was last used by the all-groups run (which switches skills under it).
 local pristine
+-- Full DPS as the export has it (mainOutput.FullDPS right after the load, before any flag or Config change).
+local exportedFullDps
 
 local function copyInputs(t)
 	local c = {}
@@ -94,6 +96,10 @@ function M.calc(xml, wantGroups, opts)
 		local loadError = plainLoad(x)
 		if loadError then return loadError end
 		if not wantGroups and build.configTab then pristine = copyInputs(build.configTab.input) end
+		if not wantGroups then
+			local o = build.calcsTab and build.calcsTab.mainOutput
+			exportedFullDps = o and type(o.FullDPS) == "number" and o.FullDPS or 0
+		end
 		if not wantGroups and fullMode == "all" and build.skillsTab then
 			local exported = build.calcsTab and build.calcsTab.mainOutput and build.calcsTab.mainOutput.FullDPS
 			local included = 0
@@ -196,6 +202,50 @@ function M.setConfig(opts)
 		snapshot = snap,
 		mainSkill = mainSkill or require("dkjson").null,
 		autoConfig = autoInfo and pob.object(autoInfo) or require("dkjson").null,
+		timings = pob.object(timings),
+	})
+end
+
+-- Set includeInFullDPS on exactly the socket groups at `indexes` (1-based, build.skillsTab.socketGroupList) and
+-- recalculate the loaded build as it stands (Config untouched). Same preconditions as setConfig.
+-- Returns { snapshot, mainSkill, fullDps = { mode = "custom", total, skills, exportedTotal, included }, timings } or { error }.
+function M.setFullDps(indexes)
+	if not pristine or pob.needsRestart() or not (build and build.skillsTab) then
+		return encode({ error = "no build loaded: calculate it first" })
+	end
+	if type(indexes) == "table" and indexes.indexes then indexes = indexes.indexes end
+	local want = {}
+	for _, i in ipairs(type(indexes) == "table" and indexes or {}) do
+		if type(i) == "number" then want[math.floor(i)] = true end
+	end
+	local timings = {}
+	local t0 = now()
+	local snap, mainSkill, included = nil, nil, 0
+	local ok, err = pcall(function()
+		for i, g in ipairs(build.skillsTab.socketGroupList or {}) do
+			local on = want[i] == true and g.enabled ~= false and #(g.displaySkillList or {}) > 0
+			g.includeInFullDPS = on
+			if on then included = included + 1 end
+		end
+		local rerr = autoconfig.recalc(pob)
+		if rerr then error(rerr, 0) end
+		timings.load = now() - t0
+		local ts = now()
+		snap = pob.snapshot(nil)
+		mainSkill = mainSkillInfo()
+		timings.snapshot = now() - ts
+	end)
+	timings.total = now() - t0
+	if not ok then
+		pristine = nil
+		return encode({ error = pob.strip(tostring(err)), timings = pob.object(timings) })
+	end
+	local st = snap.stats or {}
+	return encode({
+		snapshot = snap,
+		mainSkill = mainSkill or require("dkjson").null,
+		fullDps = pob.object({ mode = "custom", total = st.FullDPS or 0, skills = snap.fullDpsSkills or {},
+			exportedTotal = exportedFullDps or 0, included = included }),
 		timings = pob.object(timings),
 	})
 end

@@ -138,6 +138,18 @@ export function setConfig(opts = {}) {
 }
 
 /**
+ * Count exactly the socket groups at `indexes` (1-based, build.skillsTab.socketGroupList order = model.skills order) in
+ * Full DPS on the build the last calc() loaded, and recalculate it. Config (auto-config, overrides) is left as it is.
+ * Result: setConfig()'s shape plus fullDps { mode: 'custom', total, skills, exportedTotal, included }.
+ * Rejects with kind 'engine' ("no build loaded") when calc() has not loaded one.
+ * @param {number[]} indexes
+ * @param {{ skip?: () => boolean }} [opts]
+ */
+export function setFullDps(indexes, opts = {}) {
+  return enqueue(() => send({ type: 'setFullDps', indexes: [...indexes] }), opts.skip)
+}
+
+/**
  * Measure Config options of the loaded build as configured now: one change at a time, nothing is kept.
  * @param {{ key: string, values?: number[] }[]} specs values (counts only): try these instead of +1 / vs 0.
  * @param {{ skip?: () => boolean }} [opts] skip: checked when the call's turn comes; true resolves null without running (stale request).

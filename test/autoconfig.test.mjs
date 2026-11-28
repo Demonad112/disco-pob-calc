@@ -260,3 +260,22 @@ test('full DPS: "all" counts every enabled group, "export" keeps the exported (z
   assert.ok(all.fullDps.skills.some((s) => s.name === 'Storm Wave'))
   assert.equal(run('--full-dps=export').snapshot.stats.FullDPS ?? 0, 0)
 })
+
+test('setFullDps: only the main group (Storm Wave, #15) is about TotalDPS; every group is more; indexes out of range are ignored', { skip }, () => {
+  const f = join(dir, 'setfull.xml')
+  writeFileSync(f, refXml)
+  const run = (list) => JSON.parse(execFileSync(native, ['lua/cli.lua', f, `--set-full-dps=${list}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop())
+  const one = run('15')
+  assert.equal(one.error, undefined)
+  assert.equal(one.fullDps.mode, 'custom')
+  assert.equal(one.fullDps.included, 1)
+  assert.equal(one.fullDps.exportedTotal, 0, 'the export has no skill in Full DPS')
+  assert.ok(one.fullDps.skills.some((s) => s.name === 'Storm Wave'))
+  const dps = one.snapshot.stats.TotalDPS
+  // Storm Wave's own DPS plus its Ignite line: within a few percent of TotalDPS, not a multiple of it.
+  assert.ok(one.fullDps.total >= dps * 0.99 && one.fullDps.total < dps * 1.1, `full ${one.fullDps.total} vs total ${dps}`)
+  const all = run('1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,99')
+  assert.ok(all.fullDps.included > 1)
+  assert.ok(all.fullDps.total > all.snapshot.stats.TotalDPS)
+  assert.equal(all.snapshot.stats.TotalDPS, dps, 'the main skill and Config are untouched')
+})
