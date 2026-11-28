@@ -51,6 +51,24 @@ test('demo page calculates the reference code in Chromium', { timeout: 600_000 }
       assert.ok(first.result.snapshot.stats.FullDPS > first.result.snapshot.stats.TotalDPS)
       assert.ok(await page.$('#download'))
     })
+    await t.test('Skills panel: a Full DPS checkbox per group (default all ticked), both totals; Tree names; boss default notice', async () => {
+      const groups = first.result.model.skills.groups
+      const boxes = page.locator('#skills .full-check')
+      assert.equal(await boxes.count(), groups.length, 'one checkbox per socket group')
+      const ticked = await page.$$eval('#skills .full-check', (bs) => bs.filter((b) => b.checked).length)
+      assert.equal(ticked, groups.filter((g) => g.enabled && g.active.length).length, 'the "all" default is pre-ticked')
+      assert.match(await page.textContent('#full-exported'), /^As exported: /)
+      assert.match(await page.textContent('#full-selected'), /^Selected skills \(theoretical sum\): /)
+      assert.ok((await page.textContent('#tree-nodes')).includes('Overflowing Power (65204)'), 'tree node names with ids')
+      if (first.result.model.config.boss.source === 'default') assert.match(await page.textContent('#boss-default'), /^PoB default \(/)
+      // Unticking a group recalculates Full DPS on the loaded build.
+      const before = await page.textContent('#full-selected')
+      await boxes.nth(0).uncheck()
+      await page.waitForFunction((b) => document.querySelector('#full-selected').textContent !== b, before, { timeout: 300_000 })
+      await page.waitForFunction(() => !document.querySelector('#calc').disabled, null, { timeout: 300_000 })
+      await boxes.nth(0).check()
+      await page.waitForFunction((b) => document.querySelector('#full-selected').textContent === b, before, { timeout: 300_000 })
+    })
     await t.test('every stat matches the oracle in the browser', () => {
       assert.deepEqual(compareToOracle(first.result, oracle, null), [])
     })

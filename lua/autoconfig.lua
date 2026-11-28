@@ -851,6 +851,21 @@ function M.run(pob, level, overrides, opts)
 		result.baselineFullDPS, result.configuredFullDPS = baseFull, out("FullDPS")
 		result.applied = kept
 	end
+	-- Combo is usually consumed by a skill that is not the main one (Mantra of Destruction needs 8). With Full DPS not
+	-- measured (nothing but the main skill included) a zero effect on TotalDPS is no proof the build can't use it:
+	-- report it as a suggestion (Tier 2, measure it with those groups in Full DPS) instead of inert.
+	if (baseFull or 0) == 0 and result.inert then
+		for i = #result.inert, 1, -1 do
+			local e = result.inert[i]
+			if e.key == "multiplierCombo" then
+				table.remove(result.inert, i)
+				e.tier = 2
+				e.why = e.why .. "; changes nothing on the main skill, so it can only matter for other skills (include them in Full DPS to measure it)"
+				e.contribution = nil
+				result.suggested[#result.suggested + 1] = e
+			end
+		end
+	end
 	local baseDPS, baseEHP = result.configuredDPS, result.configuredEHP
 	local ranTrial = false
 	for _, r in ipairs(det.suggest) do

@@ -49,7 +49,9 @@ export function renderModel(model, root, names = null) {
   ]) + `<details><summary>Allocated nodes${names ? ` <small>${named}/${t.nodeIds.length} named</small>` : ''}</summary><p class="meta" id="tree-nodes">${t.nodeIds.map((id) => esc(names?.[id] ? `${names[id]} (${id})` : id)).join(', ')}</p></details>`])
   const cf = model.config
   sections.push(['Config', kv([
-    ['Boss tier', `${esc(cf.boss.tier)} <span class="badge ${cf.boss.source === 'export' ? 'export' : 'available'}">${cf.boss.source}</span>${cf.boss.source === 'default' ? ' <small>(PoB default)</small>' : ''}`],
+    ['Boss tier', cf.boss.source === 'default'
+      ? `<strong class="badge stale" id="boss-default">PoB default (${esc(cf.boss.tier)})</strong> <small>The export does not set a boss tier: every number assumes ${esc(cf.boss.tier)}-tier enemy resistances and damage taken. Set it in Config to match what you fight.</small>`
+      : `${esc(cf.boss.tier)} <span class="badge export">${esc(cf.boss.source)}</span>`],
     ['Inputs set by export', cf.setInputs.length ? esc(cf.setInputs.join(', ')) : 'none'],
     ['Conditions', esc(cf.conditions.join(', ') || '–')],
     ['Charges / buffs', esc(cf.buffsAndCharges.join(', ') || '–')],

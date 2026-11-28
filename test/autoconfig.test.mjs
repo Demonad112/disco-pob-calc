@@ -352,3 +352,23 @@ test('an input the export sets explicitly is never touched, whatever rule would 
   for (const k of keys) assert.equal(count(r.autoConfig, k), 0, `${k} must not be applied, inert or suggested`)
   assert.ok(r.autoConfig.applied.length > 0, 'other rules still run')
 })
+
+test('Combo: a Combo consumer outside the main skill is suggested, not inert; with Full DPS measured it is applied', { skip, timeout: 600_000 }, () => {
+  // Mantra of Destruction (group 13) requires 8 Combo; Storm Wave, the main skill, does not use it.
+  const f = join(dir, 'combo.xml')
+  writeFileSync(f, noRefXml)
+  const run = (...flags) => JSON.parse(execFileSync(native, ['lua/cli.lua', f, '--auto-config', ...flags], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop()).autoConfig
+  const main = run()
+  assert.ok(!main.applied.some((x) => x.key === 'multiplierCombo'))
+  assert.ok(!(main.inert ?? []).some((x) => x.key === 'multiplierCombo'), 'not inert: the main-skill measurement cannot see it')
+  const s = main.suggested.find((x) => x.key === 'multiplierCombo')
+  assert.ok(s, 'suggested')
+  assert.equal(s.tier, 2)
+  assert.equal(s.value, 8)
+  assert.match(s.why, /Mantra of Destruction/)
+  const full = run('--full-dps=all')
+  const a = full.applied.find((x) => x.key === 'multiplierCombo')
+  assert.ok(a, 'applied once Full DPS is measured')
+  assert.ok(a.contribution.FullDPS > 0)
+  assert.ok(!full.suggested.some((x) => x.key === 'multiplierCombo'))
+})
