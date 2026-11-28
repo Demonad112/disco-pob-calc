@@ -141,7 +141,7 @@ async function init(base) {
   return info
 }
 
-async function calc(code, groups, autoConfig, overrides) {
+async function calc(code, groups, autoConfig, overrides, fullDps) {
   const t0 = performance.now()
   const timings = {}
   let t = performance.now()
@@ -154,7 +154,7 @@ async function calc(code, groups, autoConfig, overrides) {
   timings.treeMs = performance.now() - t
 
   t = performance.now()
-  const r = engine.calc(xml, { groups, autoConfig, overrides })
+  const r = engine.calc(xml, { groups, autoConfig, overrides, fullDps })
   timings.engineMs = performance.now() - t
   timings.totalMs = performance.now() - t0
   if (r.error) {
@@ -166,6 +166,7 @@ async function calc(code, groups, autoConfig, overrides) {
     pobVersion: info.pobVersion,
     pinCommit: info.pinCommit,
     model,
+    fullDps: r.fullDps ?? null,
     snapshot: r.snapshot,
     mainSkill: r.mainSkill,
     groups: r.groups,
@@ -210,7 +211,7 @@ self.onmessage = async ({ data }) => {
       postMessage({ id, ok: true, info: await init(data.baseUrl) })
     } else if (type === 'calc') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
-      postMessage({ id, ok: true, result: await calc(data.code, !!data.groups, data.autoConfig || false, data.overrides || null) })
+      postMessage({ id, ok: true, result: await calc(data.code, !!data.groups, data.autoConfig || false, data.overrides || null, data.fullDps || 'export') })
     } else if (type === 'setConfig') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
       postMessage({ id, ok: true, result: setConfig({ autoConfig: data.autoConfig || false, overrides: data.overrides || null, trials: data.trials, catalog: data.catalog, deltas: data.deltas }) })

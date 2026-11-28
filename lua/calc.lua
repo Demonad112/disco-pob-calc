@@ -86,10 +86,24 @@ function M.calc(xml, wantGroups, opts)
 	local overrides = opts and opts.overrides
 	local plainLoad = pob.load
 	pristine = nil
+	-- opts.fullDps: "all" = count every enabled skill group in Full DPS (PoB only sums groups with includeInFullDPS),
+	-- "export" / nil = as the export has it. fullDpsInfo records both totals.
+	local fullMode = (opts and opts.fullDps) or "export"
+	local fullInfo
 	pob.load = function(x)
 		local loadError = plainLoad(x)
 		if loadError then return loadError end
 		if not wantGroups and build.configTab then pristine = copyInputs(build.configTab.input) end
+		if not wantGroups and fullMode == "all" and build.skillsTab then
+			local exported = build.calcsTab and build.calcsTab.mainOutput and build.calcsTab.mainOutput.FullDPS
+			local included = 0
+			for _, g in ipairs(build.skillsTab.socketGroupList or {}) do
+				if g.enabled ~= false and #(g.displaySkillList or {}) > 0 then g.includeInFullDPS = true; included = included + 1 end
+			end
+			local rerr = autoconfig.recalc(pob)
+			if rerr then return rerr end
+			fullInfo = { exportedTotal = exported or 0, included = included }
+		end
 		if level or overrides then
 			local done, res = pcall(autoconfig.run, pob, level, overrides, opts)
 			if done then
@@ -133,8 +147,13 @@ function M.calc(xml, wantGroups, opts)
 		pristine = nil
 		return encode({ error = pob.strip(tostring(err)), timings = pob.object(timings) })
 	end
+	if fullInfo and snap then
+		local st = snap.stats or {}
+		fullInfo.mode, fullInfo.total, fullInfo.skills = "all", st.FullDPS or 0, snap.fullDpsSkills or {}
+	end
 	return encode({
 		snapshot = snap,
+		fullDps = fullInfo and pob.object(fullInfo) or { mode = "export", total = snap and snap.stats and snap.stats.FullDPS or 0, skills = snap and snap.fullDpsSkills or {} },
 		mainSkill = mainSkill or require("dkjson").null,
 		groups = groups or require("dkjson").null,
 		autoConfig = autoInfo and pob.object(autoInfo) or require("dkjson").null,

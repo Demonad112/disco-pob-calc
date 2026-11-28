@@ -139,7 +139,7 @@ async function run() {
   showModel(code)
   const t0 = performance.now()
   try {
-    const r = await calc(code, { groups, autoConfig, overrides: lastCode === code ? overrides : (overrides = {}) })
+    const r = await calc(code, { groups, autoConfig, fullDps: 'all', overrides: lastCode === code ? overrides : (overrides = {}) })
     lastCode = code
     if (!groups) loaded = { code, auto: !!autoConfig }
     const wall = performance.now() - t0
@@ -445,7 +445,7 @@ function render(r) {
   kvTable('offence', [
     ['Total DPS', fmtInt(s.TotalDPS)],
     ['Combined DPS (with DoTs)', fmtInt(s.CombinedDPS)],
-    s.FullDPS ? ['Full DPS (all included skills)', fmtInt(s.FullDPS)] : [],
+    s.FullDPS ? ['Full DPS (theoretical sum, all skills)', fmtInt(s.FullDPS)] : [],
     ['Average hit', fmtInt(s.AverageDamage)],
     ['Speed (uses/s)', fmt2(s.Speed)],
     ['Hit chance', pct(s.HitChance)],
@@ -527,7 +527,7 @@ function renderSkills(r) {
     }
     table.append(body)
     wrap.replaceChildren(table)
-    wrap.append(Object.assign(document.createElement('p'), { className: 'meta', textContent: "PoB's Full DPS skills. Tick “Recalculate every skill group” for a row per group." }))
+    wrap.append(Object.assign(document.createElement('p'), { className: 'meta', textContent: "Full DPS rows: every enabled skill group counted (a theoretical sum, not a rotation). Tick “Recalculate every skill group” for a row per group." }))
   } else {
     wrap.replaceChildren(Object.assign(document.createElement('p'), { className: 'meta', textContent: 'Only the main skill is calculated by default. Tick “Recalculate every skill group” and calculate again for DPS per skill group.' }))
   }

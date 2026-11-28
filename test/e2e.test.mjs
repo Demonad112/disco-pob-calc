@@ -44,6 +44,13 @@ test('demo page calculates the reference code in Chromium', { timeout: 600_000 }
       assert.equal(Math.round(first.result.snapshot.stats.TotalDPS), 186706)
       assert.equal(await page.textContent('#total-dps'), '186,706')
     })
+    await t.test('structured panels render and Full DPS covers all skills', async () => {
+      const heads = await page.$$eval('#model-panels h2', (hs) => hs.map((h) => h.textContent))
+      for (const name of ['Character', 'Skills', 'Items', 'Tree', 'Config']) assert.ok(heads.some((h) => h.startsWith(name)), `${name} panel`)
+      assert.ok((await page.textContent('#model-panels')).includes('Storm Wave'))
+      assert.ok(first.result.snapshot.stats.FullDPS > first.result.snapshot.stats.TotalDPS)
+      assert.ok(await page.$('#download'))
+    })
     await t.test('every stat matches the oracle in the browser', () => {
       assert.deepEqual(compareToOracle(first.result, oracle, null), [])
     })

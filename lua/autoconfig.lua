@@ -166,6 +166,8 @@ local function recalc(pob)
 	return nil
 end
 
+M.recalc = recalc
+
 local function out(k)
 	local o = build.calcsTab.mainOutput
 	local v = o and o[k]
@@ -287,6 +289,48 @@ end
 
 -- Rules. Returns a list of { key, value, source, tier, judge?, requireGain? } (tier 1 = apply, 2 = report) and the
 -- set of keys the defensive pass claimed.
+-- Reference rules: build-independent knowledge of which Config input a named skill / mod line implies.
+-- when = { skill = "lowercase skill name" | modText = "lua pattern" }; tier 1 candidates still go through the
+-- leave-one-out check (inert ones are dropped); tier 2 are only suggested. Inputs the export sets are never touched.
+local REFERENCES = {
+	{ when = { skill = "profane ritual" }, tier = 1, set = { conditionEnemyOnProfaneGround = true }, why = "Profane Ritual creates Profane Ground under enemies" },
+	{ when = { skill = "frozen locus" }, tier = 2, set = { conditionFrozenEnemyRecently = true, conditionChilledEnemyRecently = true }, why = "Frozen Locus freezes and chills enemies; uptime depends on the build" },
+	{ when = { skill = "herald of thunder" }, tier = 2, set = { conditionKilledShockedLast3Seconds = true }, why = "Herald of Thunder needs Shocked kills; only while kills keep happening" },
+	{ when = { modText = "[Bb]reak[s]? [Aa]rmour" }, tier = 1, set = { conditionEnemyArmourBroken = true }, why = "A source of Armour Break is in the build" },
+	{ when = { modText = "[Cc]ritical [Ww]eakness" }, tier = 1, set = { conditionEnemyCriticalWeakness = true }, why = "A source of Critical Weakness is in the build" },
+	{ when = { skill = "mantra of destruction" }, tier = 2, set = { multiplierCombo = 10 }, why = "Mantra of Destruction is a Combo skill (assumed 10 Combo)" },
+}
+
+local function referenceMatches(env, w)
+	if w.skill then
+		for _, s in ipairs(env.player.activeSkillList or {}) do
+			for _, eff in ipairs(s.effectList or {}) do
+				local ge = eff.grantedEffect
+				if ge and tostring(ge.name):lower() == w.skill then return true end
+			end
+		end
+		return false
+	end
+	if w.modText then return scanLines(env, function(l) if tostring(l):find(w.modText) then return true end end) and true or false end
+	return false
+end
+
+local function references(env, add)
+	local ct = build.configTab
+	local showAll = ct.toggleConfigs
+	ct.toggleConfigs = false
+	for _, ref in ipairs(REFERENCES) do
+		if referenceMatches(env, ref.when) then
+			for key, value in pairs(ref.set) do
+				local ctl = ct.varControls[key]
+				local sok, shown = pcall(function() return ctl and (type(ctl.shown) == "function" and ctl.shown() or ctl.shown) end)
+				if sok and shown then add(ref.tier, key, value, ref.why, { reference = true, why = ref.why }) end
+			end
+		end
+	end
+	ct.toggleConfigs = showAll
+end
+
 local function rules(env, output)
 	local skillModList, mainSkill = statsOf(env)
 	local skillCfg = mainSkill and mainSkill.skillCfg -- weapon/skill-flag conditioned chances only count under the skill's cfg
@@ -430,6 +474,8 @@ local function rules(env, output)
 
 	-- Defensive state (being hit, Fortify / Guard / Barrier, Low Life / Low ES / Stunned): judged on TotalEHP.
 	defensive(env, output, add, claimed)
+
+	references(env, add)
 
 	-- Situational, always Tier 2.
 	if used(cu, "CritInPast8Sec") then add(2, "conditionCritInPast8Sec", true, "Modifiers conditional on a crit in the past 8s") end
@@ -656,9 +702,10 @@ function M.catalog(pob, applied, overrides, exported, trials)
 	end
 	ct.toggleConfigs = showAll
 	-- Measure the priority options first, then what the build already uses, then toggles, lists, counts.
-	local rank = { manual = 1, auto = 1, export = 1, available = 2 }
+	-- The build's own inputs (manual / auto / export) go first, then unset PRIORITY options, then the rest.
+	local rank = { manual = 0, auto = 0, export = 0, available = 2 }
 	local trank = { check = 0, list = 1, count = 2 }
-	local function r(c) return (PRIORITY[c.e.key] and c.e.state == "available") and 0 or rank[c.e.state] end
+	local function r(c) return (PRIORITY[c.e.key] and c.e.state == "available") and 1 or rank[c.e.state] end
 	local order = {}
 	for i, c in ipairs(cands) do order[i] = c end
 	table.sort(order, function(a, b)
@@ -772,7 +819,7 @@ function M.run(pob, level, overrides, opts)
 		for _, r in ipairs(det.apply) do
 			input[r.key] = nil
 			local e = recalc(pob)
-			local entry = { key = r.key, value = r.value, source = r.source, tier = 1, judge = r.judge }
+			local entry = { key = r.key, value = r.value, source = r.source, why = r.why or r.source, tier = 1, judge = r.judge }
 			local moved = e ~= nil -- a failed trial is kept (not proof of "no change") and shown
 			if e then entry.error = e else
 				entry.contribution = {}
@@ -798,7 +845,7 @@ function M.run(pob, level, overrides, opts)
 	local baseDPS, baseEHP = result.configuredDPS, result.configuredEHP
 	local ranTrial = false
 	for _, r in ipairs(det.suggest) do
-		local s = { key = r.key, value = r.value, source = r.source, tier = 2, judge = r.judge }
+		local s = { key = r.key, value = r.value, source = r.source, why = r.why or r.source, tier = 2, judge = r.judge }
 		-- A GUARDED state (Low Life / Low ES / Stunned) is measured even without "suggest": it is only reported on a gain.
 		local d
 		if (wantDeltas or r.requireGain) and baseDPS then
