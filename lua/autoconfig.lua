@@ -536,10 +536,19 @@ function M.detect(generic)
 	for _, r in ipairs(all) do seen[r.key] = true end
 	for k in pairs(claimed) do seen[k] = true end
 	if generic then for _, r in ipairs(discovered(seen)) do all[#all + 1] = r end end
+	-- One entry per key: a reference rule and a generic rule can both name a toggle. The lower tier wins, then the
+	-- reference rule (the more specific reason); order is otherwise kept.
+	local best, order = {}, {}
 	for _, r in ipairs(all) do
 		if input[r.key] == nil then
-			if r.tier == 1 then res.apply[#res.apply + 1] = r else res.suggest[#res.suggest + 1] = r end
+			local b = best[r.key]
+			if not b then order[#order + 1] = r.key; best[r.key] = r
+			elseif r.tier < b.tier or (r.tier == b.tier and r.reference and not b.reference) then best[r.key] = r end
 		end
+	end
+	for _, k in ipairs(order) do
+		local r = best[k]
+		if r.tier == 1 then res.apply[#res.apply + 1] = r else res.suggest[#res.suggest + 1] = r end
 	end
 	return res
 end
