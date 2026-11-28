@@ -3,7 +3,7 @@
 // a later encode/edit round-trip (P1) can write changes back without re-deriving them.
 import { child, kids, parseXml } from './xml-lite.mjs'
 
-export const MODEL_VERSION = 2
+export const MODEL_VERSION = 3
 const DEFAULT_RESIST_CAP = 75
 const num = (v) => (v === undefined || v === 'nil' || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
 const bool = (v, dflt = false) => (v === undefined || v === 'nil' ? dflt : v === 'true')
@@ -213,11 +213,53 @@ function skills(root, mainSocketGroup, gemTable) {
   return { activeSkillSet: set.attrs.id ?? null, groups }
 }
 
-const BOSS_NAMES = { None: false, Boss: true, Pinnacle: true, 'Uber Pinnacle': true }
+// PoB's enemyIsBoss option defaults to Pinnacle (ConfigOptions.lua defaultIndex=3), so a missing input means Pinnacle.
+const BOSS_NAMES = { None: false, Boss: true, Pinnacle: true, Uber: true, 'Uber Pinnacle': true }
+
+function treeInfo(root) {
+  const tree = child(root, 'Tree')
+  const specs = kids(tree, 'Spec')
+  const spec = specs[Number(tree?.attrs.activeSpec) - 1] ?? specs[0]
+  if (!spec) return { treeVersion: null, nodeIds: [], pointsUsed: 0, masteryEffects: [], attributeChoices: [], jewelSockets: [] }
+  const nodeIds = (spec.attrs.nodes ?? '').split(',').map((v) => Number(v)).filter((v) => Number.isFinite(v) && v > 0)
+  const masteryEffects = (spec.attrs.masteryEffects ?? '').split(',').filter(Boolean).reduce((a, v, i, arr) => (i % 2 ? a : [...a, { nodeId: Number(v), effectId: Number(arr[i + 1]) }]), [])
+  const attributeChoices = kids(child(spec, 'Overrides'), 'AttributeOverride').map((n) => ({ ...n.attrs }))
+  const jewelSockets = kids(child(spec, 'Sockets'), 'Socket').map((n) => ({ nodeId: num(n.attrs.nodeId), itemId: num(n.attrs.itemId) }))
+  return { treeVersion: spec.attrs.treeVersion ?? null, nodeIds, pointsUsed: nodeIds.length, masteryEffects, attributeChoices, jewelSockets }
+}
+
+// Per-item count of affix lookups by status; filled after annotateModel adds `lookup`s (see summarize()).
+export function itemLookupCounts(item) {
+  const c = { exact: 0, aboveIlvl: 0, unmatched: 0, total: 0 }
+  for (const m of item.mods) {
+    if (m.implicit || m.kind === 'enchant' || m.kind === 'rune') continue
+    c.total++
+    const st = m.lookup?.status
+    if (st === 'exact') c.exact++
+    else if (st === 'exact-above-ilvl') c.aboveIlvl++
+    else c.unmatched++
+  }
+  return c
+}
+
+/** Top-level counts for the model; call again after annotateModel so item lookup counts are filled. */
+export function summarize(model) {
+  const main = model.skills.groups.find((g) => g.isMain)
+  const gemCount = model.skills.groups.reduce((n, g) => n + g.gems.length, 0)
+  const itemList = Object.values(model.items.slots).filter((s) => s.item)
+  return {
+    class: model.character.class,
+    ascendancy: model.character.ascendancy,
+    level: model.character.level,
+    mainSkill: main?.active[0]?.name ?? null,
+    counts: { groups: model.skills.groups.length, gems: gemCount, items: itemList.length, nodes: model.tree.pointsUsed },
+    itemLookups: Object.fromEntries(itemList.map((s) => [s.item.id, itemLookupCounts(s.item)])),
+  }
+}
 
 function config(root) {
   const node = child(root, 'Config')
-  if (!node) return { configSet: null, boss: { isBoss: false, tier: 'None' }, conditions: [], buffsAndCharges: [], multipliers: {}, enemy: {}, inputs: {} }
+  if (!node) return { configSet: null, boss: { isBoss: true, tier: 'Pinnacle', source: 'default' }, setInputs: [], conditions: [], buffsAndCharges: [], multipliers: {}, enemy: {}, inputs: {} }
   const sets = kids(node, 'ConfigSet')
   const set = sets.find((s) => s.attrs.id === node.attrs.activeConfigSet) ?? sets[0]
   const inputs = {}
@@ -226,10 +268,12 @@ function config(root) {
   for (const n of kids(set, 'Placeholder')) placeholders[n.attrs.name] = n.attrs.number !== undefined ? Number(n.attrs.number) : (n.attrs.string ?? null)
   const names = Object.keys(inputs)
   const on = (k) => inputs[k] === true
-  const tier = typeof inputs.enemyIsBoss === 'string' ? inputs.enemyIsBoss : 'None'
+  const fromExport = typeof inputs.enemyIsBoss === 'string'
+  const tier = fromExport ? inputs.enemyIsBoss : 'Pinnacle'
   return {
     configSet: set?.attrs.id ?? null,
-    boss: { isBoss: BOSS_NAMES[tier] ?? tier !== 'None', tier },
+    boss: { isBoss: BOSS_NAMES[tier] ?? tier !== 'None', tier, source: fromExport ? 'export' : 'default' },
+    setInputs: names, // keys the export sets explicitly (auto-config never touches these)
     conditions: names.filter((k) => /^condition/.test(k) && on(k)),
     buffsAndCharges: names.filter((k) => /^(use.*Charges|buff|usePower|useFrenzy|useEndurance)/i.test(k) && on(k)),
     multipliers: Object.fromEntries(names.filter((k) => /^multiplier/.test(k)).map((k) => [k, inputs[k]])),
@@ -266,6 +310,7 @@ export function buildModelOf(xml, extra = {}) {
     resists: resists(stats),
     items: it,
     skills: skills(root, mainSocketGroup, extra.gemTable),
+    tree: treeInfo(root),
     config: config(root),
   }
 }

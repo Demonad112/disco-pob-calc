@@ -6,7 +6,7 @@
 //               { id, type: 'measure', specs }                           -> { id, ok, result: { measured, ms } }
 // Messages out: { type: 'progress', phase, loaded, total } while downloading / unpacking.
 // A wasm abort (OOM, trap) is reported with kind 'fatal'; pob-calc.js then replaces this worker.
-import { decodePobCode, DecodeError, treeVersionsOf } from './decode.mjs'
+import { decodePobBuild, DecodeError, treeVersionsOf } from './decode.mjs'
 import { wrapEngine } from './engine-core.mjs'
 import { gunzip, installPack, readPack } from './pack.mjs'
 
@@ -145,7 +145,7 @@ async function calc(code, groups, autoConfig, overrides) {
   const t0 = performance.now()
   const timings = {}
   let t = performance.now()
-  const xml = await decodePobCode(code)
+  const { xml, model } = await decodePobBuild(code)
   timings.decodeMs = performance.now() - t
 
   t = performance.now()
@@ -165,6 +165,7 @@ async function calc(code, groups, autoConfig, overrides) {
   return {
     pobVersion: info.pobVersion,
     pinCommit: info.pinCommit,
+    model,
     snapshot: r.snapshot,
     mainSkill: r.mainSkill,
     groups: r.groups,

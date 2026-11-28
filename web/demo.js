@@ -1,5 +1,6 @@
 // Demo page for pob-calc.js: paste a code, see PoB's numbers and how long each step took.
-import { calc, init, measure, setConfig } from './pob-calc.js'
+import { calc, decode, init, measure, setConfig } from './pob-calc.js'
+import { renderModel } from './panels.js'
 
 const $ = (id) => document.getElementById(id)
 const codeEl = $('code')
@@ -80,6 +81,18 @@ async function boot() {
 }
 
 let calcCount = 0
+let lastModel = null
+// Structured panels come from the pure-JS decoder, so they show before (and without) the engine.
+async function showModel(code) {
+  try {
+    lastModel = (await decode(code)).model
+    renderModel(lastModel, $('model-panels'))
+  } catch (e) {
+    lastModel = null
+    $('model-panels').hidden = true
+  }
+}
+window.__pobShowModel = showModel
 let overrides = {} // Config inputs the user set on the page; sent with every recalculation of the same code
 let lastCode = ''
 let loaded = null // { code, auto } while the worker still holds the build of the last full calc: Config changes then skip the reload
@@ -123,6 +136,7 @@ async function run() {
   gen++
   calcBtn.disabled = true
   setStatus(groups ? 'Calculating every skill group… this takes a while.' : 'Calculating…')
+  showModel(code)
   const t0 = performance.now()
   try {
     const r = await calc(code, { groups, autoConfig, overrides: lastCode === code ? overrides : (overrides = {}) })
@@ -478,7 +492,8 @@ function render(r) {
   ])
 
   renderSkills(r)
-  $('json').textContent = JSON.stringify(r, null, 2)
+  $('json').textContent = JSON.stringify({ ...r, model: undefined }, null, 2)
+  window.__pobResult = r
 }
 
 function renderSkills(r) {
@@ -520,6 +535,7 @@ function renderSkills(r) {
 
 $('sample').addEventListener('click', async () => {
   codeEl.value = (await (await fetch('sample-code.txt')).text()).trim()
+  showModel(codeEl.value)
   if (!calcBtn.disabled) run()
 })
 async function loadFile(file) {
@@ -555,3 +571,19 @@ $('copy').addEventListener('click', (e) => {
 })
 
 boot()
+
+$('download').addEventListener('click', (e) => {
+  e.preventDefault()
+  const r = window.__pobResult
+  const blob = new Blob([JSON.stringify({ model: r?.model ?? lastModel, stats: r?.snapshot?.stats ?? null, fullDps: r?.fullDps ?? null, autoConfig: r?.autoConfig ?? null }, null, 2)], { type: 'application/json' })
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'pob-build.json' })
+  a.click()
+  URL.revokeObjectURL(a.href)
+})
+
+// Decode on paste/edit (debounced), before the engine is even ready.
+let decodeTimer
+codeEl.addEventListener('input', () => {
+  clearTimeout(decodeTimer)
+  decodeTimer = setTimeout(() => codeEl.value.trim() && showModel(codeEl.value.trim()), 400)
+})

@@ -60,7 +60,7 @@ test('socket groups: active, supports, main', () => {
 })
 
 test('config', () => {
-  assert.deepEqual(model.config.boss, { isBoss: false, tier: 'None' })
+  assert.deepEqual(model.config.boss, { isBoss: true, tier: 'Pinnacle', source: 'default' })
   assert.ok(model.config.conditions.includes('conditionEnemyIgnited'))
   assert.deepEqual(model.config.buffsAndCharges, ['useEnduranceCharges', 'useFrenzyCharges', 'usePowerCharges'])
   assert.equal(model.config.enemy.enemyLevel, 82)
@@ -215,4 +215,24 @@ test('decodes and annotates the Yykiuy fixture without throwing', { skip: !exist
     for (const m of it.mods) if (m.lookup) assert.ok(m.lookup.status)
   }
   assert.ok(Array.isArray(yModel.warnings))
+})
+
+test('explicit enemyIsBoss None is read from the export', async () => {
+  const x = xml.replace(/<Input name="enemyIsBoss"[^>]*\/>/, '').replace(/(<ConfigSet [^>]*>)/, '$1<Input name="enemyIsBoss" string="None"/>')
+  const { model: m } = await decodePobBuild(x)
+  assert.deepEqual(m.config.boss, { isBoss: false, tier: 'None', source: 'export' })
+})
+
+test('structural summary, tree and item lookup counts', () => {
+  const s = model.summary
+  assert.equal(s.mainSkill, 'Storm Wave')
+  assert.equal(s.class, model.character.class)
+  assert.equal(s.counts.groups, 18)
+  assert.ok(s.counts.nodes > 50 && s.counts.nodes === model.tree.nodeIds.length)
+  assert.equal(model.tree.jewelSockets.length, 3)
+  assert.ok(model.config.setInputs.includes('usePowerCharges'))
+  const rares = Object.values(model.items.byId).filter((i) => i.rarity === 'RARE')
+  assert.ok(rares.length > 0 && rares.every((i) => i.mods.some((m) => m.lookup)))
+  const c = s.itemLookups[model.items.slots.Amulet.item.id]
+  assert.ok(c.aboveIlvl >= 1 && c.total >= c.exact + c.aboveIlvl)
 })

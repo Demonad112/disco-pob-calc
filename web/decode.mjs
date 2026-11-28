@@ -1,7 +1,7 @@
 // PoB2 export code -> XML, in the browser and in Node (both have DecompressionStream).
 // Same rules as upgraded-disco-companion services/pob-engine/src/decode.mjs: base64url, line breaks and `?` at the
 // ends dropped, zlib inflate (capped at 8 MB), and the payload must be a <PathOfBuilding2> build.
-import { buildModelOf } from './build-model.mjs'
+import { buildModelOf, summarize } from './build-model.mjs'
 import { annotateModel } from './affix-tiers.mjs'
 import { loadData } from './affix-data.mjs'
 export { buildModelOf }
@@ -87,5 +87,7 @@ export async function decodePobBuild(code, { affixTable, gemTable, uniqueTable, 
   // `bases` entries carry that count (see scripts/extract-affixes.mjs), so thread it through once the table is
   // loaded (see web/build-model.mjs's parseItem).
   const bases = table ? Object.fromEntries(Object.entries(table.bases).map(([name, b]) => [name, b[2] ?? 0])) : undefined
-  return { xml, model: annotateModel(buildModelOf(xml, { bases, gemTable: gems }), table) }
+  const model = annotateModel(buildModelOf(xml, { bases, gemTable: gems }), table)
+  model.summary = summarize(model)
+  return { xml, model }
 }

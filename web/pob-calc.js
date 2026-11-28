@@ -85,6 +85,16 @@ export function init(opts = {}) {
 }
 
 /**
+ * Decode a code to its typed model (character, skills, items with affix tiers, tree, config) without the engine.
+ * @param {string} codeOrXml
+ * @returns {Promise<{ xml: string, model: object }>}
+ */
+export async function decode(codeOrXml) {
+  const { decodePobBuild } = await import('./decode.mjs')
+  return decodePobBuild(codeOrXml)
+}
+
+/**
  * Calculate one build.
  * @param {string} codeOrXml a PoB2 export code, or its decoded <PathOfBuilding2> XML
  * @param {{ groups?: boolean, autoConfig?: boolean | 'apply' | 'suggest', overrides?: Record<string, boolean | number | string> }} [opts] groups: also recalculate every skill group (slow).
