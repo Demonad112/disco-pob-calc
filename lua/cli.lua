@@ -30,7 +30,8 @@ for _, a in ipairs(arg or {}) do
 	end
 end
 local auto = flags["--auto-config=suggest"] and "suggest" or (flags["--auto-config"] and "apply") or nil
-io.stdout:write(calc.calc(text, flags["--groups"] == true, { autoConfig = auto, overrides = overrides }), "\n")
+local fullDps = (flags["--full-dps=all"] and "all") or (flags["--full-dps=export"] and "export") or nil
+io.stdout:write(calc.calc(text, flags["--groups"] == true, { autoConfig = auto, overrides = overrides, fullDps = fullDps }), "\n")
 -- --then=key=value: calc.setConfig on the loaded build with these overrides (one more JSON line).
 local after, measures
 for _, a in ipairs(arg or {}) do

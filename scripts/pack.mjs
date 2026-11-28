@@ -147,7 +147,7 @@ async function main() {
   // Engine + web files.
   const engineWasm = readFileSync(join(DIST, 'engine.wasm'))
   const engineJs = readFileSync(join(DIST, 'engine.mjs'))
-  for (const f of ['index.html', 'pob-calc.js', 'pob-worker.js', 'decode.mjs', 'build-model.mjs', 'affix-tiers.mjs', 'affix-data.mjs', 'xml-lite.mjs', 'engine-core.mjs', 'pack.mjs', 'demo.js', 'demo.css']) {
+  for (const f of ['index.html', 'pob-calc.js', 'pob-worker.js', 'decode.mjs', 'build-model.mjs', 'affix-tiers.mjs', 'affix-data.mjs', 'gem-data.mjs', 'encode.mjs', 'panels.js', 'xml-lite.mjs', 'engine-core.mjs', 'pack.mjs', 'demo.js', 'demo.css']) {
     try {
       copyFileSync(join(ROOT, 'web', f), join(DIST, f))
     } catch (e) {
@@ -155,7 +155,7 @@ async function main() {
     }
   }
   mkdirSync(join(DIST, 'data'), { recursive: true })
-  copyFileSync(join(ROOT, 'web/data/affixes.json'), join(DIST, 'data/affixes.json'))
+  for (const f of ['affixes', 'gems']) copyFileSync(join(ROOT, `web/data/${f}.json`), join(DIST, `data/${f}.json`))
   copyFileSync(join(ROOT, 'fixtures/oracle/ninja-default.code.txt'), join(DIST, 'sample-code.txt'))
   writeFileSync(join(DIST, '.nojekyll'), '')
 

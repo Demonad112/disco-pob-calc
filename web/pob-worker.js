@@ -6,7 +6,7 @@
 //               { id, type: 'measure', specs }                           -> { id, ok, result: { measured, ms } }
 // Messages out: { type: 'progress', phase, loaded, total } while downloading / unpacking.
 // A wasm abort (OOM, trap) is reported with kind 'fatal'; pob-calc.js then replaces this worker.
-import { decodePobCode, DecodeError, treeVersionsOf } from './decode.mjs'
+import { decodePobBuild, DecodeError, treeVersionsOf } from './decode.mjs'
 import { wrapEngine } from './engine-core.mjs'
 import { gunzip, installPack, readPack } from './pack.mjs'
 
@@ -141,11 +141,11 @@ async function init(base) {
   return info
 }
 
-async function calc(code, groups, autoConfig, overrides) {
+async function calc(code, groups, autoConfig, overrides, fullDps) {
   const t0 = performance.now()
   const timings = {}
   let t = performance.now()
-  const xml = await decodePobCode(code)
+  const { xml, model } = await decodePobBuild(code)
   timings.decodeMs = performance.now() - t
 
   t = performance.now()
@@ -154,7 +154,7 @@ async function calc(code, groups, autoConfig, overrides) {
   timings.treeMs = performance.now() - t
 
   t = performance.now()
-  const r = engine.calc(xml, { groups, autoConfig, overrides })
+  const r = engine.calc(xml, { groups, autoConfig, overrides, fullDps })
   timings.engineMs = performance.now() - t
   timings.totalMs = performance.now() - t0
   if (r.error) {
@@ -165,6 +165,8 @@ async function calc(code, groups, autoConfig, overrides) {
   return {
     pobVersion: info.pobVersion,
     pinCommit: info.pinCommit,
+    model,
+    fullDps: r.fullDps ?? null,
     snapshot: r.snapshot,
     mainSkill: r.mainSkill,
     groups: r.groups,
@@ -209,7 +211,7 @@ self.onmessage = async ({ data }) => {
       postMessage({ id, ok: true, info: await init(data.baseUrl) })
     } else if (type === 'calc') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
-      postMessage({ id, ok: true, result: await calc(data.code, !!data.groups, data.autoConfig || false, data.overrides || null) })
+      postMessage({ id, ok: true, result: await calc(data.code, !!data.groups, data.autoConfig || false, data.overrides || null, data.fullDps || 'export') })
     } else if (type === 'setConfig') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
       postMessage({ id, ok: true, result: setConfig({ autoConfig: data.autoConfig || false, overrides: data.overrides || null, trials: data.trials, catalog: data.catalog, deltas: data.deltas }) })

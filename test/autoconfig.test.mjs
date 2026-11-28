@@ -35,6 +35,7 @@ assert.notEqual(bareXml, refXml)
 const TIER1 = new Set([
   'usePowerCharges', 'multiplierRage', 'multiplierCombo', 'conditionHaveEnergyShield', 'conditionCritRecently',
   'conditionNonCritRecently', 'conditionEnemyDazed', 'conditionEnemyShocked',
+  'conditionEnemyOnProfaneGround', 'conditionEnemyArmourBroken', 'conditionEnemyCriticalWeakness',
   'useFrenzyCharges', 'useEnduranceCharges', 'conditionLeeching', 'conditionLeechingLife',
   'conditionLeechingMana', 'conditionLeechingEnergyShield',
   // Chance-based states, applied only at >= 90% modelled uptime; own actions while the main skill is used.
@@ -236,4 +237,26 @@ test('defensive: being hit is suggested on its EHP delta; Low Life / Low ES / St
   const low = a.catalog.find((e) => e.key === 'conditionLowLife')
   assert.ok(low, 'conditionLowLife is in the catalog (a modifier uses it)')
   assert.match(low.tooltip, /Low Life/)
+})
+
+test('reference rules and suggestions carry a why; applied/suggested entries come from the matching rule', { skip }, () => {
+  const r = calc(bareXml, '--auto-config=suggest')
+  const a = r.autoConfig
+  for (const x of [...a.applied, ...a.suggested]) assert.equal(typeof x.why, 'string', x.key)
+  for (const x of a.applied) assert.ok(TIER1.has(x.key), `${x.key} is not a Tier 1 key`)
+  // A Tier 2 reference rule (Herald of Thunder / Frozen Locus / Mantra) is never applied.
+  for (const k of ['conditionKilledShockedLast3Seconds', 'conditionFrozenEnemyRecently', 'conditionChilledEnemyRecently']) {
+    assert.ok(!a.applied.some((x) => x.key === k), `${k} must not be applied`)
+  }
+})
+
+test('full DPS: "all" counts every enabled group, "export" keeps the exported (zero) Full DPS', { skip }, () => {
+  const f = join(dir, 'full.xml')
+  writeFileSync(f, refXml)
+  const run = (flag) => JSON.parse(execFileSync(native, ['lua/cli.lua', f, flag], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop())
+  const all = run('--full-dps=all')
+  assert.equal(all.fullDps.mode, 'all')
+  assert.ok(all.snapshot.stats.FullDPS > all.snapshot.stats.TotalDPS)
+  assert.ok(all.fullDps.skills.some((s) => s.name === 'Storm Wave'))
+  assert.equal(run('--full-dps=export').snapshot.stats.FullDPS ?? 0, 0)
 })

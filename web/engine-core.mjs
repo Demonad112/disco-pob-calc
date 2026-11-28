@@ -48,13 +48,13 @@ export function wrapEngine(Module) {
     },
     /** Calculate one decoded build XML. Returns calc.lua's { snapshot, groups, autoConfig, timings } or { error, timings }.
      *  autoConfig: false (as exported), true/'apply' (enable usable Config inputs), 'suggest' (+ per-toggle deltas). */
-    calc(xml, { groups = false, autoConfig = false, overrides = null } = {}) {
+    calc(xml, { groups = false, autoConfig = false, overrides = null, fullDps = 'export' } = {}) {
       const auto = autoConfig === 'suggest' ? '"suggest"' : autoConfig ? '"apply"' : 'nil'
       Module.FS.writeFile('/tmp/build.xml', xml)
       const json = evalLua(
         `local f = assert(io.open("/tmp/build.xml", "rb")); local xml = f:read("*a"); f:close()
          os.remove("/tmp/build.xml")
-         return CALC.calc(xml, ${groups ? 'true' : 'false'}, { autoConfig = ${auto}, overrides = ${luaOverrides(overrides)} })`,
+         return CALC.calc(xml, ${groups ? 'true' : 'false'}, { autoConfig = ${auto}, overrides = ${luaOverrides(overrides)}, fullDps = ${fullDps === 'all' ? '"all"' : '"export"'} })`,
       )
       return JSON.parse(json)
     },
