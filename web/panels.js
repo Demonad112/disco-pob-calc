@@ -10,7 +10,8 @@ function modBadge(m) {
   return `<span class="badge ${cls}" title="${esc(m.lookup?.status ?? 'no lookup')}">${label}${m.tier != null ? ` T${m.tier}` : ''}</span>`
 }
 
-export function renderModel(model, root) {
+// names: { [nodeId]: name } for the build's tree version (web/data/tree-nodes.json), optional; ids are the fallback.
+export function renderModel(model, root, names = null) {
   const s = model.summary
   const c = model.character
   const sections = []
@@ -39,11 +40,13 @@ export function renderModel(model, root) {
   })
   sections.push([`Items <small>${itemRows.length} equipped</small>`, table(['Slot', 'Item', 'Rarity', 'iLvl', 'Affix tiers', 'Mods'], itemRows)])
   const t = model.tree
+  const nm = (id) => (names?.[id] ? `${names[id]} (${id})` : String(id))
+  const named = t.nodeIds.filter((id) => names?.[id]).length
   sections.push([`Tree <small>${t.pointsUsed} points</small>`, kv([
-    ['Jewel sockets', esc(t.jewelSockets.map((j) => j.nodeId).join(', ') || '–')],
-    ['Mastery choices', esc(t.masteryEffects.map((m) => `${m.nodeId}→${m.effectId}`).join(', ') || '–')],
+    ['Jewel sockets', esc(t.jewelSockets.map((j) => nm(j.nodeId)).join(', ') || '–')],
+    ['Mastery choices', esc(t.masteryEffects.map((m) => `${nm(m.nodeId)} (effect ${m.effectId})`).join(', ') || '–')],
     ['Attribute choices', esc(t.attributeChoices.map((a) => Object.values(a).join(' ')).join('; ') || '–')],
-  ]) + `<details><summary>Node ids</summary><p class="meta">${t.nodeIds.join(', ')}</p></details>`])
+  ]) + `<details><summary>Allocated nodes${names ? ` <small>${named}/${t.nodeIds.length} named</small>` : ''}</summary><p class="meta" id="tree-nodes">${t.nodeIds.map((id) => esc(names?.[id] ? `${names[id]} (${id})` : id)).join(', ')}</p></details>`])
   const cf = model.config
   sections.push(['Config', kv([
     ['Boss tier', `${esc(cf.boss.tier)} <span class="badge ${cf.boss.source === 'export' ? 'export' : 'available'}">${cf.boss.source}</span>${cf.boss.source === 'default' ? ' <small>(PoB default)</small>' : ''}`],

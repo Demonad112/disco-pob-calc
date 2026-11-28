@@ -1,5 +1,6 @@
 // Demo page for pob-calc.js: paste a code, see PoB's numbers and how long each step took.
 import { calc, decode, init, measure, setConfig, setFullDps } from './pob-calc.js'
+import { loadData } from './affix-data.mjs'
 import { renderModel } from './panels.js'
 
 const $ = (id) => document.getElementById(id)
@@ -86,7 +87,8 @@ let lastModel = null
 async function showModel(code) {
   try {
     lastModel = (await decode(code)).model
-    renderModel(lastModel, $('model-panels'))
+    const names = (await loadData('tree-nodes'))?.versions?.[lastModel.character.treeVersion?.replace(/\./g, '_')] ?? null
+    renderModel(lastModel, $('model-panels'), names)
   } catch (e) {
     lastModel = null
     $('model-panels').hidden = true
