@@ -10,6 +10,7 @@ import { label, manifest, pool, runFixture, skip } from './corpus.mjs'
 const TIER1 = new Set([
   'usePowerCharges', 'multiplierRage', 'multiplierCombo', 'conditionHaveEnergyShield', 'conditionCritRecently',
   'conditionNonCritRecently', 'conditionEnemyDazed', 'conditionEnemyShocked',
+  'conditionEnemyOnProfaneGround', 'conditionEnemyArmourBroken', 'conditionEnemyCriticalWeakness',
   'useFrenzyCharges', 'useEnduranceCharges', 'conditionLeeching', 'conditionLeechingLife',
   'conditionLeechingMana', 'conditionLeechingEnergyShield',
   // Chance-based states, applied only at >= 90% modelled uptime; own actions while the main skill is used.
