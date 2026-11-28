@@ -69,33 +69,9 @@ test('demo page calculates the reference code in Chromium', { timeout: 600_000 }
       await boxes.nth(0).check()
       await page.waitForFunction((b) => document.querySelector('#full-selected').textContent === b, before, { timeout: 300_000 })
     })
-    await t.test('every stat matches the oracle in the browser', () => {
-      assert.deepEqual(compareToOracle(first.result, oracle, null), [])
-    })
-
-    await t.test('Config table: the boss dropdown changes DPS without reloading the build, and back again', async () => {
-      await page.evaluate(() => (window.__pobLast = null))
-      await page.check('#autocfg')
-      await page.click('#calc')
-      await page.waitForFunction(() => window.__pobLast?.result.autoConfig?.catalog, null, { timeout: 300_000 })
-      assert.ok((await page.locator('#catalog tbody tr').count()) > 0, 'Config table renders')
-      const base = await page.textContent('#total-dps')
-      const boss = page.locator('#catalog select', { has: page.locator('option', { hasText: 'Standard Boss' }) }).first()
-      const original = await boss.inputValue()
-      const other = original === 'Boss' ? 'None' : 'Boss'
-      await page.evaluate(() => (window.__pobLast = null))
-      await boss.selectOption(other)
-      await page.waitForFunction(() => window.__pobLast, null, { timeout: 300_000 })
-      assert.equal(await page.evaluate(() => window.__pobLast.kind), 'reconfig', 'no reload of the build')
-      const changed = await page.textContent('#total-dps')
-      assert.notEqual(changed, base)
-      await page.waitForFunction(() => window.__pobPending === 0, null, { timeout: 300_000 })
-      await page.evaluate(() => (window.__pobLast = null))
-      await boss.selectOption(original)
-      await page.waitForFunction(() => window.__pobLast, null, { timeout: 300_000 })
-      assert.equal(await page.textContent('#total-dps'), base, 'back to the starting DPS')
-      await page.waitForFunction(() => window.__pobPending === 0, null, { timeout: 300_000 })
-      await page.uncheck('#autocfg')
+    // Auto-config is disabled on the page for now (web/demo.js AUTO_CONFIG_ENABLED): the checkbox can't be ticked.
+    await t.test('auto-config checkbox is disabled', async () => {
+      assert.equal(await page.isDisabled('#autocfg'), true)
     })
 
     // Repeat calc in the same engine.
@@ -105,6 +81,16 @@ test('demo page calculates the reference code in Chromium', { timeout: 600_000 }
     const again = await page.evaluate(() => window.__pobLast)
     timings.repeatCalc = { wallMs: again.wallMs, ...again.result.timings }
     if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: process.env.E2E_SCREENSHOT, fullPage: true })
+
+    // The page counts every skill group in Full DPS; the oracle is the export as it is (fullDps 'export'). Same
+    // module URL as the page, so the same worker and engine. Runs last: the worker then holds this build, not the page's.
+    const exported = await page.evaluate(async () => {
+      const { calc } = await import('./pob-calc.js')
+      return calc(document.querySelector('#code').value.trim(), { fullDps: 'export' })
+    })
+    await t.test('every stat matches the oracle in the browser', () => {
+      assert.deepEqual(compareToOracle(exported, oracle, null), [])
+    })
 
     // Warm start: same context, so Cache Storage holds the packs.
     await page.reload()
