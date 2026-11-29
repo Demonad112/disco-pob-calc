@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { modTemplate } from '../web/affix-tiers.mjs'
 
-export const SCHEMA = 2
+export const SCHEMA = 3
 const SOURCES = { item: 'ModItem', jewel: 'ModJewel', flask: 'ModFlask', charm: 'ModCharm' }
 // Desecrated mods (PoE2's Ritual/boss-god mechanic) live in ModVeiled.lua, PoB2's data.itemMods.Desecrated table.
 // Filter per F2: only the four tags that mark a mod as a desecrated roll, and only mods that can actually spawn
@@ -123,6 +123,16 @@ function buffCountOf(block) {
   return 0
 }
 
+// Essence.lua keys its mods by item class, which is not always the base's `type`: PoB's own essence crafting uses
+// `subType` for staves (ItemsTab.lua: `(type == "Staff" and base.subType) or type`, so quarterstaves are "Warstaff"),
+// and bucklers are `type = "Shield"` bases tagged `buckler` that the game treats as their own "Buckler" class
+// (Essence.lua lists a separate "Buckler" key). Returns the essence key when it differs from `type`, else undefined.
+function essenceTypeOf(type, subType, tags) {
+  if (type === 'Staff' && subType) return subType
+  if (type === 'Shield' && tags.includes('buckler')) return 'Buckler'
+  return undefined
+}
+
 function loadBases(dataDir) {
   const bases = {}
   const dir = join(dataDir, 'Bases')
@@ -132,7 +142,9 @@ function loadBases(dataDir) {
       const type = /^\ttype = "([^"]+)"/m.exec(m[2])?.[1]
       const tags = /^\ttags = \{([^}]*)\}/m.exec(m[2])?.[1]
       if (!type || tags === undefined) continue
-      bases[m[1]] = { type, tags: [...tags.matchAll(/(\w+) = true/g)].map((x) => x[1]).sort(), buff: buffCountOf(m[2]) }
+      const subType = /^\tsubType = "([^"]+)"/m.exec(m[2])?.[1]
+      const tagList = [...tags.matchAll(/(\w+) = true/g)].map((x) => x[1]).sort()
+      bases[m[1]] = { type, tags: tagList, buff: buffCountOf(m[2]), essenceType: essenceTypeOf(type, subType, tagList) }
     }
   }
   return bases
@@ -172,7 +184,7 @@ export function buildAffixTable(pob2Dir) {
 
   const bases = {}
   for (const [name, b] of Object.entries(loadBases(dataDir)).sort(([a], [b2]) => (a < b2 ? -1 : 1))) {
-    bases[name] = [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff]
+    bases[name] = b.essenceType ? [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff, b.essenceType] : [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff]
   }
 
   const lines = (text) => {

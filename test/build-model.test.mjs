@@ -71,7 +71,7 @@ const mod = (slot, text) => model.items.slots[slot].item.mods.find((m) => m.text
 
 test('affix data records the PoB2 pin it was built from', () => {
   assert.equal(model.affixData.pob2Version, '0.23.1')
-  assert.equal(model.affixData.schema, 2)
+  assert.equal(model.affixData.schema, 3)
 })
 
 test('exact match: tier, prefix/suffix, range, roll position, best tier at item level', () => {
@@ -235,4 +235,29 @@ test('structural summary, tree and item lookup counts', () => {
   assert.ok(rares.length > 0 && rares.every((i) => i.mods.some((m) => m.lookup)))
   const c = s.itemLookups[model.items.slots.Amulet.item.id]
   assert.ok(c.aboveIlvl >= 1 && c.total >= c.exact + c.aboveIlvl)
+})
+
+test('quarterstaff essence lines resolve through the Warstaff essence key', () => {
+  // Quarterstaves are `type = "Staff", subType = "Warstaff"` bases; Essence.lua keys their mods "Warstaff" (PoB's
+  // ItemsTab uses `subType` for staves). The extractor records that key as the base tuple's 4th element.
+  const l = mod('Weapon 1', '+3 to Level of all Attack Skills').lookup
+  assert.equal(l.source, 'essence')
+  assert.equal(l.status, 'off-base')
+  assert.equal(l.modId, 'EssenceAttackSkillLevel2H1')
+})
+
+test('the amulet\'s two overshooting lines stay unmatched, with the reason spelled out', () => {
+  // Neither value fits any mod the Dusk Amulet can roll, and the item has no Catalyst header. Nothing is guessed:
+  // the notes name the nearest mod by text instead.
+  const es = mod('Amulet', '52% increased maximum Energy Shield').lookup
+  assert.equal(es.status, 'unmatched')
+  assert.ok(es.notes.some((n) => /fits CorruptionUpgradeIncreasedEnergyShieldPercent1 .*can't appear on this item/.test(n)))
+  const def = mod('Amulet', '33% increased Global Armour, Evasion and Energy Shield').lookup
+  assert.equal(def.status, 'unmatched')
+  assert.ok(def.notes.some((n) => /closest by text: EssenceGlobalDefences1 \(20-30, essence\); 33 is above it/.test(n)))
+  assert.ok(def.notes.includes('no Catalyst header on the item, so no quality scaling applies'))
+})
+
+test('the reference build stays within every item\'s affix budget', () => {
+  assert.deepEqual(model.warnings.filter((w) => w.code === 'affix-budget-exceeded'), [])
 })

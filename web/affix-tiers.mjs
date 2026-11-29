@@ -103,7 +103,7 @@ export function groupsFor(idx, itemName) {
       list.sort((a, b) => b.lv - a.lv || key(b) - key(a) || (a.id < b.id ? -1 : 1))
       list.forEach((m, i) => tier.set(m, i + 1))
     }
-    out = { src, groups, tier, tags, baseName, type: base[0], buff: base[2] ?? 0 }
+    out = { src, groups, tier, tags, baseName, type: base[0], buff: base[2] ?? 0, essenceType: base[3] ?? base[0] }
   }
   idx.spawnCache.set(baseName, out)
   return out
@@ -222,6 +222,29 @@ function resolveLine(ctx, idx, line, item) {
   return { source: null, mods: [] }
 }
 
+// Why a line found no home. A line whose text exists in the tables but whose value is outside every range is
+// reported as such, with the closest mod by text (and its source) so the overshoot is visible; nothing is guessed.
+function unmatchedNotes(ctx, idx, line, item) {
+  const sameText = (idx.byTemplate.get(line.t) ?? []).filter((e) => e.mod.l.length === 1 && e.mod.l[0].r.length === line.vals.length)
+  if (!sameText.length) return ['no mod with this text in the item tables', 'no combination fits']
+  const v = line.vals[0]?.v
+  const notes = ['value is outside every tier range this item can roll']
+  if (v !== undefined) {
+    let best = null
+    for (const { mod } of sameText) {
+      const [lo, hi] = mod.l[0].r[0]
+      const d = v > hi ? v - hi : v < lo ? lo - v : 0
+      if (!best || d < best.d) best = { mod, lo, hi, d }
+    }
+    const src = classifySource(ctx, best.mod)
+    if (best.d === 0) notes.push(`${v} fits ${best.mod.id} (${best.lo}-${best.hi}, ${best.mod.s}), which can't appear on this item${item.corrupted ? '' : ' (not corrupted)'}`)
+    else notes.push(`closest by text: ${best.mod.id} (${best.lo}-${best.hi}, ${src}); ${v} is ${v > best.hi ? 'above' : 'below'} it`)
+  }
+  if (!item.headers.Catalyst && !item.headers.CatalystQuality) notes.push('no Catalyst header on the item, so no quality scaling applies')
+  notes.push('no combination fits')
+  return notes
+}
+
 function finish(ctx, status, candidates, notes) {
   const out = { status, tier: null, tierLabel: null, affix: null, candidates, notes }
   if (!candidates.length) return out
@@ -336,7 +359,7 @@ function setLookup(l, lookup) {
 function annotateItem(item, idx, warnings) {
   if (item.rarity !== 'RARE' && item.rarity !== 'MAGIC') return
   const spawn = item.base ? groupsFor(idx, item.base) : null
-  const essenceIds = spawn ? idx.essenceModsByType.get(spawn.type) ?? new Set() : new Set()
+  const essenceIds = spawn ? idx.essenceModsByType.get(spawn.essenceType) ?? new Set() : new Set()
   const ctx = { idx, spawn, itemLevel: item.itemLevel ?? null, essenceIds }
   const mods = item.mods
   // Affix lines only: implicit, enchant and rune lines are skipped.
@@ -447,9 +470,7 @@ function annotateItem(item, idx, warnings) {
         continue
       }
     }
-    const notes = [singleCandidates(idx, l).length ? 'value is outside every tier range' : 'no mod with this text in the item tables']
-    notes.push('no combination fits')
-    l.mod.lookup = { status: 'unmatched', tier: null, tierLabel: null, affix: null, source: 'unknown', candidates: [], notes }
+    l.mod.lookup = { status: 'unmatched', tier: null, tierLabel: null, affix: null, source: 'unknown', candidates: [], notes: unmatchedNotes(ctx, idx, l, item) }
   }
   // Item-level affix budget (F budget constraint): counts assigned prefixes/suffixes, including each part of a
   // 'combined' line, against the base's prefix/suffix allowance (adjusted for "Modifier allowed" implicits).
@@ -459,8 +480,13 @@ function annotateItem(item, idx, warnings) {
     if (!l) continue
     const lk = l.mod.lookup
     if (!lk) continue
-    if (lk.parts) for (const p of lk.parts) if (p.affix) counts[p.affix]++
-    else if (lk.affix && (lk.status === 'exact' || lk.status === 'ambiguous' || lk.status === 'exact-above-ilvl')) counts[lk.affix]++
+    if (lk.parts) {
+      for (const p of lk.parts) if (p.affix) counts[p.affix]++
+    } else if (lk.affix && (lk.status === 'exact' || lk.status === 'ambiguous' || lk.status === 'exact-above-ilvl')) {
+      // A hybrid mod prints one line per stat but is one affix: count it on its first line only.
+      if (lk.hybrid && lk.hybrid.index !== 0) continue
+      counts[lk.affix]++
+    }
   }
   if (counts.prefix > budget.prefix || counts.suffix > budget.suffix) {
     warnings.push({
