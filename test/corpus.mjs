@@ -1,6 +1,6 @@
 // Shared by the corpus tests: reads fixtures/corpus/manifest.json and runs the native engine (build/native/pobcalc)
 // on each fixture, a few at a time (each run is a ~15 s PoB boot).
-//   Real fixtures:     ninja-default, monk-unconfigured, monk-configured (PoB2 exports; oracle = the PlayerStat/MinionStat block PoB wrote into the XML).
+//   Real fixtures:     ninja-default, monk-unconfigured, monk-configured, bloodmage-comet (PoB2 exports; oracle = the PlayerStat/MinionStat block PoB wrote into the XML).
 //   Synthetic fixtures: ninja-default's XML edited by scripts/make-corpus.mjs; their oracle is the native engine's own
 //                       recompute, so those tests catch regressions only, not engine errors.
 import { execFile } from 'node:child_process'
@@ -42,6 +42,9 @@ export async function pool(items, fn, limit = 4) {
   return out
 }
 
-/** <PlayerStat stat=".." value=".."/> (or MinionStat) entries of a PoB export XML as an object. */
+/** <PlayerStat stat=".." value=".."/> (or MinionStat) entries, attributes in either order, of a PoB export XML as an object. */
 export const xmlStats = (xml, tag) =>
-  Object.fromEntries([...xml.matchAll(new RegExp(`<${tag} stat="([^"]+)" value="([^"]+)"/>`, 'g'))].map((m) => [m[1], Number(m[2])]))
+  Object.fromEntries([...xml.matchAll(new RegExp(`<${tag}\\s([^>]*?)/>`, 'g'))].flatMap((m) => {
+    const stat = /\bstat="([^"]+)"/.exec(m[1])?.[1], value = /\bvalue="([^"]+)"/.exec(m[1])?.[1]
+    return stat !== undefined && value !== undefined ? [[stat, Number(value)]] : []
+  }))

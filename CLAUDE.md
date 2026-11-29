@@ -49,7 +49,7 @@ Layers, bottom to top:
 ## Fixtures and parity
 
 - `fixtures/oracle/ninja-default.*` are copied byte-for-byte from the companion repo (`upgraded-disco-companion`) and never hand-edited; regenerate there after a PoB bump. Parity target: 1e-9 relative, TotalDPS 186,706.45.
-- `fixtures/corpus/` is produced by `node scripts/make-corpus.mjs`. Only `ninja-default`, `monk-unconfigured` and `monk-configured` are real exports (oracle = the XML's own PlayerStat); **all other fixtures are synthetic** (ninja-default XML edited, oracle = our own native recompute), so they catch regressions, not engine errors.
+- `fixtures/corpus/` is produced by `node scripts/make-corpus.mjs`. Only `ninja-default`, `monk-unconfigured`, `monk-configured` and `bloodmage-comet` are real exports (oracle = the XML's own PlayerStat); **all other fixtures are synthetic** (ninja-default XML edited, oracle = our own native recompute), so they catch regressions, not engine errors.
 
 ## Gotchas
 

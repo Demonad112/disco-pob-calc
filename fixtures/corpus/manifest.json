@@ -1,5 +1,21 @@
 [
   {
+    "id": "bloodmage-comet",
+    "synthetic": false,
+    "archetypes": [
+      "spell",
+      "meta-skill",
+      "es-evasion",
+      "ailments"
+    ],
+    "note": "a real export of a level 91 Witch / Blood Mage re-exported from PoB2 desktop after importing a poe.ninja code (Comet supported by Cast on Critical as main skill, Config partly set): TotalDPS 336,761, FullDPS 0 (the main group is excluded from Full DPS)",
+    "mainSkill": "Comet",
+    "TotalDPS": 336761.25341974,
+    "positive": [
+      "PlayerStat.TotalDPS"
+    ]
+  },
+  {
     "id": "monk-configured",
     "synthetic": false,
     "archetypes": [
