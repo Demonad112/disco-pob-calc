@@ -89,7 +89,7 @@ export function parseItem(node, opts = {}) {
       i++
       break
     }
-    const kv = /^([A-Za-z][A-Za-z ]*?):\s*(.*)$/.exec(l)
+    const kv = /^([A-Za-z][A-Za-z ()]*?):\s*(.*)$/.exec(l)
     if (!kv) break
     if (kv[1] === 'Rune') item.runes.push(kv[2])
     else item.headers[kv[1]] = kv[2]

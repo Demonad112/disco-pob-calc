@@ -22,7 +22,7 @@ Tests (CI order is in `.github/workflows/pages.yml`; the native build must exist
 
 ```sh
 npm run test:model | test:edit     # decoder/model/edit: pure JS, no engine needed
-node --test test/data-fresh.test.mjs test/affix-tiers.test.mjs test/modrange.test.mjs test/gem-data.test.mjs   # pure JS
+node --test test/data-fresh.test.mjs test/affix-tiers.test.mjs test/modrange.test.mjs test/gem-data.test.mjs test/decode.test.mjs   # pure JS
 build/native/pobcalc test/lua/compound_spec.lua   # patch spec (npm run test:spec)
 scripts/pob-specs.sh [spec files]  # PoB2's own spec suite on the native host, one process per file (~70 s)
 node --test test/parity.test.mjs   # wasm vs LuaJIT oracle, snapshot + every group (~30 s)

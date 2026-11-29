@@ -43,6 +43,7 @@ jobs:
           node --test test/data-fresh.test.mjs
           node --test test/affix-tiers.test.mjs
           node --test test/modrange.test.mjs
+          node --test test/decode.test.mjs
           node --test test/gem-data.test.mjs
 
       # emsdk pinned by tag (scripts/install-emsdk.sh): no `emsdk update`, which fetches an unpinned archive of
@@ -66,6 +67,25 @@ jobs:
 
       - name: Parity, repo files (snapshot + every skill group)
         run: node --test test/parity.test.mjs
+
+      # Added in A6; each step records its wall time in extra-steps-timing.txt (shown in the job summary).
+      - name: Engine edit test (build-edit against the native engine; skips without the build)
+        run: |
+          t0=$SECONDS
+          npm run test:edit
+          echo "test:edit (engine) $((SECONDS - t0))s" >> extra-steps-timing.txt
+
+      - name: Auto-config tests
+        run: |
+          t0=$SECONDS
+          node --test test/autoconfig.test.mjs
+          echo "autoconfig $((SECONDS - t0))s" >> extra-steps-timing.txt
+
+      - name: Corpus parity and rule matrix
+        run: |
+          t0=$SECONDS
+          npm run test:corpus
+          echo "test:corpus $((SECONDS - t0))s" >> extra-steps-timing.txt
 
       - name: Pack (compile check of every bundled Lua file)
         run: node scripts/pack.mjs | tee pack-report.txt
@@ -92,6 +112,7 @@ jobs:
             e2e-timings.json
             e2e-screenshot.png
             pack-report.txt
+            extra-steps-timing.txt
             dist/manifest.json
           if-no-files-found: ignore
 

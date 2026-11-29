@@ -64,3 +64,40 @@ test('sumCombinations: only distinct-group combinations of 2-3 whose summed rang
   const three = sumCombinations(parts, 35) // A1max10 + B1max4 + C1max30 = up to 44, min 26
   assert.ok(three.every((c) => new Set(c.map((p) => p.mod.g)).size === c.length))
 })
+
+// ---- item affix budget (annotateItem) ----
+import { decodePobBuild } from '../web/decode.mjs'
+
+const budgetTable = {
+  schema: 3,
+  source: {},
+  tagSets: [['default', 'ring']],
+  weights: [[['ring', 'default'], [1, 0]]],
+  bases: { 'Test Ring': ['Ring', 0, 0] },
+  mods: [
+    ...['A', 'B', 'C', 'D'].map((g) => ({ id: `${g}1`, s: 'item', t: 'P', lv: 1, g, w: 0, l: [{ p: `+# to ${g}`, r: [[1, 10]] }] })),
+    { id: 'S1', s: 'item', t: 'S', lv: 1, g: 'S', w: 0, l: [{ p: '+# to S', r: [[1, 10]] }] },
+    { id: 'H1', s: 'item', t: 'P', lv: 1, g: 'H', w: 0, l: [{ p: '+# to HX', r: [[1, 10]] }, { p: '+# to HY', r: [[1, 10]] }] },
+  ],
+  essences: {},
+}
+const ring = (lines) =>
+  `<PathOfBuilding2><Items activeItemSet="1"><Item id="1">Rarity: RARE\nN\nTest Ring\nItem Level: 80\nImplicits: 0\n${lines.join('\n')}\n</Item><ItemSet id="1"><Slot name="Ring 1" itemId="1"/></ItemSet></Items></PathOfBuilding2>`
+const budgetWarnings = async (lines) => (await decodePobBuild(ring(lines), { affixTable: budgetTable, gemTable: null })).model.warnings.filter((w) => w.code === 'affix-budget-exceeded')
+
+test('four exact prefixes on a rare exceed the 3-prefix budget', async () => {
+  const w = await budgetWarnings(['+5 to A', '+5 to B', '+5 to C', '+5 to D'])
+  assert.equal(w.length, 1)
+  assert.match(w[0].message, /4 prefixes \/ 0 suffixes against a budget of 3\/3/)
+})
+
+test('three prefixes and a suffix stay within budget', async () => {
+  assert.deepEqual(await budgetWarnings(['+5 to A', '+5 to B', '+5 to C', '+5 to S']), [])
+})
+
+test('a hybrid counts as one affix, not one per line', async () => {
+  // HX + HY (one hybrid prefix) + A + B = 3 prefixes
+  assert.deepEqual(await budgetWarnings(['+5 to HX', '+5 to HY', '+5 to A', '+5 to B']), [])
+  const w = await budgetWarnings(['+5 to HX', '+5 to HY', '+5 to A', '+5 to B', '+5 to C'])
+  assert.match(w[0].message, /4 prefixes/)
+})

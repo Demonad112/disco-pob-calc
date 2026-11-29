@@ -3,6 +3,7 @@
 // Messages in:  { id, type: 'init', baseUrl }            -> { id, ok, info }
 //               { id, type: 'calc', code, groups, autoConfig, overrides } -> { id, ok, result } | { id, ok: false, error, kind }
 //               { id, type: 'setConfig', autoConfig, overrides, ... }    -> { id, ok, result }   (the build the last calc loaded)
+//               { id, type: 'setFullDps', indexes }                      -> { id, ok, result }   (Full DPS group selection on the loaded build)
 //               { id, type: 'measure', specs }                           -> { id, ok, result: { measured, ms } }
 // Messages out: { type: 'progress', phase, loaded, total } while downloading / unpacking.
 // A wasm abort (OOM, trap) is reported with kind 'fatal'; pob-calc.js then replaces this worker.

@@ -84,6 +84,55 @@ test('config: set existing, add, remove', () => {
   assert.throws(() => editBuild(xml, [{ op: 'nope' }]), EditError)
 })
 
+test('validation: addMod without text, bad gem values, bad setItem input', () => {
+  assert.throws(() => editBuild(xml, [{ op: 'addMod', itemId: helm.id }]), EditError)
+  assert.throws(() => editBuild(xml, [{ op: 'addMod', itemId: helm.id, text: '  ' }]), EditError)
+  const g = model.skills.groups[mainGroup]
+  for (const bad of [{ level: 0 }, { level: 1.5 }, { quality: -1 }, { count: 0 }, { enabled: 'yes' }])
+    assert.throws(() => editBuild(xml, [{ op: 'setGem', group: mainGroup, gemIndex: 0, ...bad }]), EditError, JSON.stringify(bad))
+  assert.ok(g.gems.length)
+  assert.throws(() => editBuild(xml, [{ op: 'setItem', itemId: helm.id }]), EditError)
+  assert.throws(() => editBuild(xml, [{ op: 'setItem', itemId: helm.id, text: 'Rarity: RARE\nX\nY', ranges: [{ id: 0, range: 0.5 }] }]), EditError)
+})
+
+test('setItem replaces the text and keeps (or replaces) the ModRange children', () => {
+  const ranged = Object.values(model.items.byId).find((it) => /<ModRange/.test(xml.slice(xml.indexOf(`<Item id="${it.id}"`), xml.indexOf('</Item>', xml.indexOf(`<Item id="${it.id}"`)))))
+  assert.ok(ranged, 'fixture has an item with ModRange children')
+  const text = ranged.raw.replace(/\s+$/, '') + '\n+1 to Strength'
+  const kept = editBuild(xml, [{ op: 'setItem', itemId: ranged.id, text: text.trim() }])
+  const k = buildModelOf(kept).items.byId[ranged.id]
+  assert.equal(k.mods.at(-1).text, '+1 to Strength')
+  assert.deepEqual(k.mods.slice(0, -1).map((m) => m.range), ranged.mods.map((m) => m.range))
+  const dropped = buildModelOf(editBuild(xml, [{ op: 'setItem', itemId: ranged.id, text: text.trim(), ranges: [] }])).items.byId[ranged.id]
+  assert.ok(dropped.mods.every((m) => m.range === null || m.tags.range !== undefined))
+  // other items untouched
+  const other = Object.values(model.items.byId).find((it) => it.id !== ranged.id)
+  assert.deepEqual(buildModelOf(kept).items.byId[other.id], other)
+})
+
+test('setGroup and addGem at a position', () => {
+  const g = model.skills.groups[mainGroup]
+  const out = buildModelOf(editBuild(xml, [{ op: 'setGroup', group: mainGroup, label: 'Main & <co>', includeInFullDPS: true }])).skills.groups[mainGroup]
+  assert.equal(out.label, 'Main & <co>')
+  assert.equal(out.includeInFullDPS, true)
+  const gem = { name: 'Test Gem', gemId: 'Metadata/Items/Gems/X', skillId: 'X', level: 3 }
+  const at = buildModelOf(editBuild(xml, [{ op: 'addGem', group: mainGroup, at: 0, gem }])).skills.groups[mainGroup]
+  assert.equal(at.gems[0].name, 'Test Gem')
+  assert.equal(at.gems.length, g.gems.length + 1)
+  assert.deepEqual(at.gems.slice(1).map((x) => x.name), g.gems.map((x) => x.name))
+})
+
+test('addGem into a self-closed group; setConfig on a named set and on an empty one', () => {
+  const tiny = '<PathOfBuilding2><Build/><Skills activeSkillSet="1"><SkillSet id="1"><Skill enabled="true"/></SkillSet></Skills><Config activeConfigSet="1"><ConfigSet id="1"><Input name="a" boolean="true"/></ConfigSet><ConfigSet id="2"></ConfigSet><ConfigSet id="3"/></Config></PathOfBuilding2>'
+  const out = editBuild(tiny, [{ op: 'addGem', group: 0, gem: { name: 'G', gemId: 'Gid', skillId: 'S' } }])
+  assert.equal(buildModelOf(out).skills.groups[0].gems[0].name, 'G')
+  const c2 = editBuild(tiny, [{ op: 'setConfig', configSet: 2, name: 'b', value: 3 }])
+  assert.match(c2, /<ConfigSet id="2">\s*<Input number="3" name="b"\/>/)
+  assert.equal(buildModelOf(c2).config.inputs.b, undefined) // set 2 isn't the active one
+  assert.throws(() => editBuild(tiny, [{ op: 'setConfig', configSet: 3, name: 'b', value: 1 }]), /empty and self-closed/)
+  assert.throws(() => editBuild(tiny, [{ op: 'setConfig', configSet: 9, name: 'b', value: 1 }]), /No config set 9/)
+})
+
 test('edited XML encodes to a code that decodes to the same XML', async () => {
   const edited = editBuild(xml, [{ op: 'setConfig', name: 'conditionEnemyBleeding', value: false }, { op: 'removeGem', group: mainGroup, gemIndex: 1 }])
   assert.equal(await decodePobCode(await encodePobCode(edited)), edited)

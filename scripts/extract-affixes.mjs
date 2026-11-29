@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { modTemplate } from '../web/affix-tiers.mjs'
 
-export const SCHEMA = 2
+export const SCHEMA = 3
 const SOURCES = { item: 'ModItem', jewel: 'ModJewel', flask: 'ModFlask', charm: 'ModCharm' }
 // Desecrated mods (PoE2's Ritual/boss-god mechanic) live in ModVeiled.lua, PoB2's data.itemMods.Desecrated table.
 // Filter per F2: only the four tags that mark a mod as a desecrated roll, and only mods that can actually spawn
@@ -93,6 +93,15 @@ export function parseLuaValue(src) {
 }
 
 // A mod's display lines are the unkeyed strings of its table (hybrids have several).
+// Catalyst quality (PoB Item.lua getCatalystScalar) scales a mod whose modTags contain one of the catalyst's tags.
+// Only those tags are kept (as `mt`, an index into tagSets), spelled exactly as PoB's catalystTags spells them, so
+// the matcher reproduces PoB's rule rather than a cleaner one. `unscalable` mods are never scaled (`u: 1`).
+const CATALYST_TAG_VOCAB = new Set(['life', 'mana', 'defences', 'armour', 'evasion', 'energyshield', 'physical', 'fire', 'cold', 'lightning', 'chaos', 'attack', 'caster', 'speed', 'attribute', 'minion'])
+const catalystFields = (t, intern) => {
+  const tags = [...new Set((t.modTags ?? []).filter((x) => CATALYST_TAG_VOCAB.has(x)))].sort()
+  return { mt: tags.length ? intern(tags) : undefined, u: t.unscalable ? 1 : undefined }
+}
+
 function modEntry(id, t) {
   const lines = (t._arr ?? []).filter((s) => typeof s === 'string')
   return { id, lines, t }
@@ -123,6 +132,16 @@ function buffCountOf(block) {
   return 0
 }
 
+// Essence.lua keys its mods by item class, which is not always the base's `type`: PoB's own essence crafting uses
+// `subType` for staves (ItemsTab.lua: `(type == "Staff" and base.subType) or type`, so quarterstaves are "Warstaff"),
+// and bucklers are `type = "Shield"` bases tagged `buckler` that the game treats as their own "Buckler" class
+// (Essence.lua lists a separate "Buckler" key). Returns the essence key when it differs from `type`, else undefined.
+function essenceTypeOf(type, subType, tags) {
+  if (type === 'Staff' && subType) return subType
+  if (type === 'Shield' && tags.includes('buckler')) return 'Buckler'
+  return undefined
+}
+
 function loadBases(dataDir) {
   const bases = {}
   const dir = join(dataDir, 'Bases')
@@ -132,7 +151,9 @@ function loadBases(dataDir) {
       const type = /^\ttype = "([^"]+)"/m.exec(m[2])?.[1]
       const tags = /^\ttags = \{([^}]*)\}/m.exec(m[2])?.[1]
       if (!type || tags === undefined) continue
-      bases[m[1]] = { type, tags: [...tags.matchAll(/(\w+) = true/g)].map((x) => x[1]).sort(), buff: buffCountOf(m[2]) }
+      const subType = /^\tsubType = "([^"]+)"/m.exec(m[2])?.[1]
+      const tagList = [...tags.matchAll(/(\w+) = true/g)].map((x) => x[1]).sort()
+      bases[m[1]] = { type, tags: tagList, buff: buffCountOf(m[2]), essenceType: essenceTypeOf(type, subType, tagList) }
     }
   }
   return bases
@@ -172,13 +193,14 @@ export function buildAffixTable(pob2Dir) {
 
   const bases = {}
   for (const [name, b] of Object.entries(loadBases(dataDir)).sort(([a], [b2]) => (a < b2 ? -1 : 1))) {
-    bases[name] = [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff]
+    bases[name] = b.essenceType ? [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff, b.essenceType] : [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff]
   }
 
   const lines = (text) => {
     const { template, slots } = modTemplate(text)
     return { p: template, r: slots }
   }
+  const tagIntern = (arr) => intern(arr, tagSets, tagSetIdx)
   const mods = []
   for (const [src, file] of Object.entries(SOURCES)) {
     for (const { id, lines: ls, t } of loadMods(dataDir, file)) {
@@ -192,6 +214,7 @@ export function buildAffixTable(pob2Dir) {
         n: t.affix || undefined,
         w: intern([t.weightKey, t.weightVal], weights, weightIdx),
         l: ls.map(lines),
+        ...catalystFields(t, tagIntern),
       })
     }
   }
@@ -200,13 +223,13 @@ export function buildAffixTable(pob2Dir) {
     if (t.type !== 'Prefix' && t.type !== 'Suffix') continue
     if (!(t.modTags ?? []).some((tag) => DESECRATED_TAGS.includes(tag))) continue
     if (!(t.weightVal ?? []).some((v) => v > 0)) continue
-    mods.push({ id, s: 'desecrated', t: t.type === 'Prefix' ? 'P' : 'S', lv: t.level, g: t.group, n: t.affix || undefined, w: intern([t.weightKey, t.weightVal], weights, weightIdx), l: ls.map(lines) })
+    mods.push({ id, s: 'desecrated', t: t.type === 'Prefix' ? 'P' : 'S', lv: t.level, g: t.group, n: t.affix || undefined, w: intern([t.weightKey, t.weightVal], weights, weightIdx), l: ls.map(lines), ...catalystFields(t, tagIntern) })
   }
   // Off-base fallback families (F4): corruption implicits and unique-only mods, kept so a line that doesn't match
   // any spawnable affix can still be classified instead of reported unknown.
   for (const [cat, file] of Object.entries(EXTRA_SOURCES)) {
     for (const { id, lines: ls, t } of loadExtra(dataDir, file)) {
-      mods.push({ id, s: cat, t: t.type === 'Prefix' ? 'P' : t.type === 'Suffix' ? 'S' : null, lv: t.level ?? null, g: t.group ?? id, n: t.affix || undefined, w: intern([t.weightKey ?? [], t.weightVal ?? []], weights, weightIdx), l: ls.map(lines) })
+      mods.push({ id, s: cat, t: t.type === 'Prefix' ? 'P' : t.type === 'Suffix' ? 'S' : null, lv: t.level ?? null, g: t.group ?? id, n: t.affix || undefined, w: intern([t.weightKey ?? [], t.weightVal ?? []], weights, weightIdx), l: ls.map(lines), ...catalystFields(t, tagIntern) })
     }
   }
 
