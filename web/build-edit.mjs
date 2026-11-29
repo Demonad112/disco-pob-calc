@@ -100,7 +100,7 @@ function itemLines(text) {
       p++
       break
     }
-    if (!/^([A-Za-z][A-Za-z ]*?):\s*(.*)$/.test(l)) break
+    if (!/^([A-Za-z][A-Za-z ()]*?):\s*(.*)$/.test(l)) break
   }
   const mods = []
   let firstFlag = null

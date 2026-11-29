@@ -93,6 +93,15 @@ export function parseLuaValue(src) {
 }
 
 // A mod's display lines are the unkeyed strings of its table (hybrids have several).
+// Catalyst quality (PoB Item.lua getCatalystScalar) scales a mod whose modTags contain one of the catalyst's tags.
+// Only those tags are kept (as `mt`, an index into tagSets), spelled exactly as PoB's catalystTags spells them, so
+// the matcher reproduces PoB's rule rather than a cleaner one. `unscalable` mods are never scaled (`u: 1`).
+const CATALYST_TAG_VOCAB = new Set(['life', 'mana', 'defences', 'armour', 'evasion', 'energyshield', 'physical', 'fire', 'cold', 'lightning', 'chaos', 'attack', 'caster', 'speed', 'attribute', 'minion'])
+const catalystFields = (t, intern) => {
+  const tags = [...new Set((t.modTags ?? []).filter((x) => CATALYST_TAG_VOCAB.has(x)))].sort()
+  return { mt: tags.length ? intern(tags) : undefined, u: t.unscalable ? 1 : undefined }
+}
+
 function modEntry(id, t) {
   const lines = (t._arr ?? []).filter((s) => typeof s === 'string')
   return { id, lines, t }
@@ -191,6 +200,7 @@ export function buildAffixTable(pob2Dir) {
     const { template, slots } = modTemplate(text)
     return { p: template, r: slots }
   }
+  const tagIntern = (arr) => intern(arr, tagSets, tagSetIdx)
   const mods = []
   for (const [src, file] of Object.entries(SOURCES)) {
     for (const { id, lines: ls, t } of loadMods(dataDir, file)) {
@@ -204,6 +214,7 @@ export function buildAffixTable(pob2Dir) {
         n: t.affix || undefined,
         w: intern([t.weightKey, t.weightVal], weights, weightIdx),
         l: ls.map(lines),
+        ...catalystFields(t, tagIntern),
       })
     }
   }
@@ -212,13 +223,13 @@ export function buildAffixTable(pob2Dir) {
     if (t.type !== 'Prefix' && t.type !== 'Suffix') continue
     if (!(t.modTags ?? []).some((tag) => DESECRATED_TAGS.includes(tag))) continue
     if (!(t.weightVal ?? []).some((v) => v > 0)) continue
-    mods.push({ id, s: 'desecrated', t: t.type === 'Prefix' ? 'P' : 'S', lv: t.level, g: t.group, n: t.affix || undefined, w: intern([t.weightKey, t.weightVal], weights, weightIdx), l: ls.map(lines) })
+    mods.push({ id, s: 'desecrated', t: t.type === 'Prefix' ? 'P' : 'S', lv: t.level, g: t.group, n: t.affix || undefined, w: intern([t.weightKey, t.weightVal], weights, weightIdx), l: ls.map(lines), ...catalystFields(t, tagIntern) })
   }
   // Off-base fallback families (F4): corruption implicits and unique-only mods, kept so a line that doesn't match
   // any spawnable affix can still be classified instead of reported unknown.
   for (const [cat, file] of Object.entries(EXTRA_SOURCES)) {
     for (const { id, lines: ls, t } of loadExtra(dataDir, file)) {
-      mods.push({ id, s: cat, t: t.type === 'Prefix' ? 'P' : t.type === 'Suffix' ? 'S' : null, lv: t.level ?? null, g: t.group ?? id, n: t.affix || undefined, w: intern([t.weightKey ?? [], t.weightVal ?? []], weights, weightIdx), l: ls.map(lines) })
+      mods.push({ id, s: cat, t: t.type === 'Prefix' ? 'P' : t.type === 'Suffix' ? 'S' : null, lv: t.level ?? null, g: t.group ?? id, n: t.affix || undefined, w: intern([t.weightKey ?? [], t.weightVal ?? []], weights, weightIdx), l: ls.map(lines), ...catalystFields(t, tagIntern) })
     }
   }
 

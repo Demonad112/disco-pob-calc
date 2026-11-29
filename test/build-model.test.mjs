@@ -141,15 +141,27 @@ test('off-base fallback never proposes unique-only or corruption mods on a plain
   }
 })
 
-test('the amulet\'s +85 maximum Energy Shield is above the item\'s recorded level (F4 anomaly)', () => {
-  // Amulet (item 16) is Item Level: 79, but the only tier whose range contains 85 (IncreasedEnergyShield10,
-  // vendor/pob2 src/Data/ModItem.lua) requires level 80. No essence/desecrated source explains it either, so PoB's
-  // data is trusted over the (possibly stale) exported ilvl: the tier is kept, flagged 'exact-above-ilvl'.
-  const es = mod('Amulet', '+85 to maximum Energy Shield').lookup
-  assert.equal(es.status, 'exact-above-ilvl')
-  assert.equal(es.tier, 1)
-  assert.equal(es.modId, 'IncreasedEnergyShield10')
-  assert.match(es.notes.at(-1), /requires ilvl 80 > item level 79/)
+test('the amulet reads as 20% Defence catalyst quality the export dropped (inferred, flagged)', () => {
+  // The Dusk Amulet has no Catalyst/CatalystQuality header, yet 52% increased maximum Energy Shield and 33% increased
+  // Global Armour, Evasion and Energy Shield fit nothing unscaled. Carapace (Defence) catalyst at 20% places both,
+  // and once applied to the whole item it also explains +85 to maximum Energy Shield without a tier above the
+  // item's level (unscaled it needed IncreasedEnergyShield10, ilvl 80, on an ilvl 79 item).
+  const inferred = { name: 'Carapace', descriptor: 'Defence', quality: 20, inferred: true }
+  const flat = mod('Amulet', '+85 to maximum Energy Shield').lookup
+  assert.equal(flat.status, 'exact')
+  assert.equal(flat.modId, 'IncreasedEnergyShield9')
+  assert.deepEqual(flat.catalyst, inferred)
+  const pct = mod('Amulet', '52% increased maximum Energy Shield').lookup
+  assert.equal(pct.status, 'exact')
+  assert.equal(pct.modId, 'IncreasedEnergyShieldPercent6') // (39-44): floor(44 * 1.2) = 52
+  assert.equal(pct.rollPosition, 1)
+  assert.match(pct.notes.at(-1), /fits only with 20% Defence catalyst quality, which the export does not record \(inferred\)/)
+  const def = mod('Amulet', '33% increased Global Armour, Evasion and Energy Shield').lookup
+  assert.equal(def.source, 'essence') // EssenceGlobalDefences1 (20-30): floor(28 * 1.2) = 33; Amanamu's (15-25) tops out at 30
+  assert.equal(def.modId, 'EssenceGlobalDefences1')
+  assert.deepEqual(def.catalyst, inferred)
+  // lines without a defence tag are untouched
+  assert.equal(mod('Amulet', '28% increased Cast Speed').lookup.catalyst, undefined)
 })
 
 test('magic item names resolve their base', () => {
@@ -234,7 +246,7 @@ test('structural summary, tree and item lookup counts', () => {
   const rares = Object.values(model.items.byId).filter((i) => i.rarity === 'RARE')
   assert.ok(rares.length > 0 && rares.every((i) => i.mods.some((m) => m.lookup)))
   const c = s.itemLookups[model.items.slots.Amulet.item.id]
-  assert.ok(c.aboveIlvl >= 1 && c.total >= c.exact + c.aboveIlvl)
+  assert.ok(c.exact >= 5 && c.total >= c.exact + c.aboveIlvl)
 })
 
 test('quarterstaff essence lines resolve through the Warstaff essence key', () => {
@@ -246,16 +258,29 @@ test('quarterstaff essence lines resolve through the Warstaff essence key', () =
   assert.equal(l.modId, 'EssenceAttackSkillLevel2H1')
 })
 
-test('the amulet\'s two overshooting lines stay unmatched, with the reason spelled out', () => {
-  // Neither value fits any mod the Dusk Amulet can roll, and the item has no Catalyst header. Nothing is guessed:
-  // the notes name the nearest mod by text instead.
-  const es = mod('Amulet', '52% increased maximum Energy Shield').lookup
-  assert.equal(es.status, 'unmatched')
-  assert.ok(es.notes.some((n) => /fits CorruptionUpgradeIncreasedEnergyShieldPercent1 .*can't appear on this item/.test(n)))
-  const def = mod('Amulet', '33% increased Global Armour, Evasion and Energy Shield').lookup
-  assert.equal(def.status, 'unmatched')
-  assert.ok(def.notes.some((n) => /closest by text: EssenceGlobalDefences1 \(20-30, essence\); 33 is above it/.test(n)))
-  assert.ok(def.notes.includes('no Catalyst header on the item, so no quality scaling applies'))
+test('every affix line of the reference build is placed', () => {
+  const unmatched = Object.values(model.items.byId).flatMap((it) => it.mods.filter((m) => m.lookup?.status === 'unmatched').map((m) => m.text))
+  assert.deepEqual(unmatched, [])
+})
+
+test('a recorded catalyst scales its mods (not inferred), and an unplaceable value says why', async () => {
+  const ring = (headers, line) =>
+    `<PathOfBuilding2><Items activeItemSet="1"><Item id="1">Rarity: RARE\nN\nGold Ring\nItem Level: 82\n${headers}Implicits: 0\n${line}\n</Item><ItemSet id="1"><Slot name="Ring 1" itemId="1"/></ItemSet></Items></PathOfBuilding2>`
+  // Rings top out at IncreasedLife8 (+100-119); with Flesh (Life) at 20% that displays as 120-142.
+  const life = (headers) => decodePobBuild(ring(headers, '+140 to maximum Life')).then((r) => r.model.items.slots['Ring 1'].item.mods[0].lookup)
+  const recorded = await life('Catalyst: Flesh\nCatalystQuality: 20\n')
+  assert.equal(recorded.modId, 'IncreasedLife8')
+  assert.deepEqual(recorded.catalyst, { name: 'Flesh', descriptor: 'Life', quality: 20, inferred: false })
+  assert.match(recorded.notes.at(-1), /value scaled by 20% Life catalyst quality/)
+  const pobStyle = await life('Quality (Life Modifiers): +20%\n')
+  assert.equal(pobStyle.modId, 'IncreasedLife8')
+  assert.equal(pobStyle.catalyst.inferred, false)
+  assert.equal((await life('')).catalyst.inferred, true)
+  // beyond any catalyst: unmatched, with the nearest mod named
+  const { model: m } = await decodePobBuild(ring('Catalyst: Flesh\nCatalystQuality: 20\n', '+2000 to maximum Life'))
+  const l = m.items.slots['Ring 1'].item.mods[0].lookup
+  assert.equal(l.status, 'unmatched')
+  assert.ok(l.notes.some((n) => /closest by text: .* is above it/.test(n)))
 })
 
 test('the reference build stays within every item\'s affix budget', () => {

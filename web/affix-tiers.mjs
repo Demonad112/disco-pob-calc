@@ -118,6 +118,67 @@ function lineFits(slots, vals) {
   })
 }
 
+// ---- catalyst quality (PoB Item.lua getCatalystScalar / ItemTools.lua formatValue) ----
+// A catalyst scales every mod whose modTags (affixes.json `mt`) share one of its tags by (100 + quality) / 100,
+// shown as floor(roll * scalar). PoB reads it from "Catalyst: <name>" + "CatalystQuality: N" or from
+// "Quality (<Descriptor> Modifiers): +N%". Order and spelling are PoB's.
+const CATALYSTS = [
+  ['Flesh', 'Life', ['life']],
+  ['Neural', 'Mana', ['mana']],
+  ['Carapace', 'Defence', ['defences', 'armour', 'evasion', 'energyshield']],
+  ["Uul-Netol's", 'Physical', ['physical']],
+  ["Xoph's", 'Fire', ['fire']],
+  ["Tul's", 'Cold', ['cold']],
+  ["Esh's", 'Lightning', ['lightning']],
+  ["Chayula's", 'Chaos', ['chaos']],
+  ['Reaver', 'Attack', ['attack']],
+  ['Sibilant', 'Caster', ['caster']],
+  ['Skittering', 'Speed', ['speed']],
+  ['Adaptive', 'Attribute', ['attribute']],
+  ['Necrotic', 'Minion', ['minion']],
+].map(([name, descriptor, tags]) => ({ name, descriptor, tags: new Set(tags) }))
+const INFERRED_CATALYST_QUALITY = 20
+
+/** The catalyst an item's headers record, as { name, descriptor, tags, quality, inferred: false }, or null. */
+export function catalystOf(item) {
+  const h = item.headers ?? {}
+  for (const [k, v] of Object.entries(h)) {
+    const m = /^Quality \(([A-Za-z ]+) Modifiers\)$/.exec(k)
+    const c = m && CATALYSTS.find((x) => x.descriptor === m[1])
+    if (c) return { ...c, quality: Number(/(\d+)/.exec(v)?.[1] ?? INFERRED_CATALYST_QUALITY), inferred: false }
+  }
+  const c = h.Catalyst ? CATALYSTS.find((x) => x.name === h.Catalyst.trim()) : null
+  if (!c) return null
+  const q = Number(h.CatalystQuality)
+  return { ...c, quality: Number.isFinite(q) && h.CatalystQuality !== undefined ? q : INFERRED_CATALYST_QUALITY, inferred: false }
+}
+
+function scalarFor(ctx, mod) {
+  const cat = ctx?.catalyst
+  if (!cat || mod.u || mod.mt === undefined) return 1
+  return ctx.idx.table.tagSets[mod.mt].some((t) => cat.tags.has(t)) ? (100 + cat.quality) / 100 : 1
+}
+
+// Some integer roll r in [lo, hi] displays as v once scaled: floor(r * k) === v (PoB floorSymmetric, precision 1).
+function slotFitsScaled(s, v, k) {
+  if (v.v === undefined || !Number.isInteger(v.v)) return false
+  for (let r = Math.ceil(s[0] - EPS); r <= Math.floor(s[1] + EPS); r++) if (Math.floor(r * k + EPS) === v.v) return true
+  return false
+}
+
+// The roll behind a scaled value: mean of the integer rolls r in the slot with floor(r * k) === v.
+function unscaledRoll(s, v, k) {
+  const rs = []
+  for (let r = Math.ceil(s[0] - EPS); r <= Math.floor(s[1] + EPS); r++) if (Math.floor(r * k + EPS) === v) rs.push(r)
+  return rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : v / k
+}
+
+function lineFitsMod(ctx, mod, slots, vals) {
+  const k = scalarFor(ctx, mod)
+  if (k === 1) return lineFits(slots, vals)
+  return slots.length === vals.length && slots.every((s, i) => slotFitsScaled(s, vals[i], k))
+}
+
 // Mean position of the rolled values inside their ranges (0 = min, 1 = max); null when nothing can vary.
 function rollPosition(slots, vals, range) {
   const pos = []
@@ -189,8 +250,8 @@ function describeAny(ctx, mod, li, vals, range, source) {
 }
 
 // Every mod (any source table) with exactly one display line matching this template and whose range contains vals.
-function singleCandidates(idx, line) {
-  return (idx.byTemplate.get(line.t) ?? []).filter((e) => e.mod.l.length === 1 && lineFits(e.mod.l[0].r, line.vals)).map((e) => e.mod)
+function singleCandidates(idx, line, ctx) {
+  return (idx.byTemplate.get(line.t) ?? []).filter((e) => e.mod.l.length === 1 && lineFitsMod(ctx, e.mod, e.mod.l[0].r, line.vals)).map((e) => e.mod)
 }
 
 const ORDER_BY_KIND = {
@@ -202,7 +263,7 @@ const ORDER_BY_KIND = {
 
 /** Resolve one line (any kind) against every source table, in the fallback order F2/F3/F4 call for. */
 function resolveLine(ctx, idx, line, item) {
-  const pool = singleCandidates(idx, line)
+  const pool = singleCandidates(idx, line, ctx)
   const bySource = new Map()
   for (const mod of pool) {
     let s = classifySource(ctx, mod)
@@ -240,7 +301,7 @@ function unmatchedNotes(ctx, idx, line, item) {
     if (best.d === 0) notes.push(`${v} fits ${best.mod.id} (${best.lo}-${best.hi}, ${best.mod.s}), which can't appear on this item${item.corrupted ? '' : ' (not corrupted)'}`)
     else notes.push(`closest by text: ${best.mod.id} (${best.lo}-${best.hi}, ${src}); ${v} is ${v > best.hi ? 'above' : 'below'} it`)
   }
-  if (!item.headers.Catalyst && !item.headers.CatalystQuality) notes.push('no Catalyst header on the item, so no quality scaling applies')
+  if (!ctx.catalyst) notes.push('no Catalyst header on the item, and no catalyst at 20% explains it either')
   notes.push('no combination fits')
   return notes
 }
@@ -305,7 +366,7 @@ function findHybridAt(ctx, lines, claimed, i) {
   for (const { mod, li } of ctx.idx.byTemplate.get(first.t) ?? []) {
     if (li !== 0 || mod.l.length < 2 || mod.s !== ctx.spawn.src) continue
     if (!ctx.spawn.groups.get(mod.g)?.includes(mod)) continue
-    if (!lineFits(mod.l[0].r, first.vals)) continue
+    if (!lineFitsMod(ctx, mod, mod.l[0].r, first.vals)) continue
     const used = new Set([i])
     const indices = [i]
     let ok = true
@@ -314,7 +375,7 @@ function findHybridAt(ctx, lines, claimed, i) {
       let hit = -1
       for (let j = 0; j < lines.length; j++) {
         if (used.has(j) || claimed.has(j) || !lines[j]) continue
-        if (lines[j].t === want.p && lineFits(want.r, lines[j].vals)) {
+        if (lines[j].t === want.p && lineFitsMod(ctx, mod, want.r, lines[j].vals)) {
           hit = j
           break
         }
@@ -356,11 +417,73 @@ function setLookup(l, lookup) {
   if (l.mod.affix === null && lookup.affix) l.mod.affix = lookup.affix
 }
 
+// The lookup for a line resolveLine placed (Pass 2). A catalyst-scaled match is described on the unscaled roll.
+function resolvedLookup(ctx, l, source, cset) {
+  const notes = []
+  if (source === 'affix' && ctx.itemLevel !== null && cset.length > 1) {
+    const ok = cset.filter((m) => m.lv <= ctx.itemLevel)
+    if (ok.length && ok.length < cset.length) notes.push(`excluded ${cset.length - ok.length} tier(s) above item level ${ctx.itemLevel}`)
+    if (ok.length) cset = ok
+  }
+  const cands = cset.map((mod) => {
+    const k = scalarFor(ctx, mod)
+    const vals = k === 1 ? l.vals : l.vals.map((v, i) => (v.v === undefined ? v : { ...v, v: unscaledRoll(mod.l[0].r[i], v.v, k) }))
+    return describeAny(ctx, mod, 0, vals, l.mod.range, source)
+  })
+  let status = source !== 'affix' ? 'off-base' : cands.length === 1 ? 'exact' : 'ambiguous'
+  if (status === 'exact' && ctx.itemLevel !== null && cands[0].tierLevel > ctx.itemLevel) status = 'exact-above-ilvl'
+  if (source !== 'affix') notes.push(`resolved via ${source} mods, not this base's normal affixes`)
+  if (cands.length > 1) notes.push(`${cands.length} candidate mods`)
+  const lookup = finish(ctx, status, cands, notes)
+  lookup.source = source
+  if (status === 'exact-above-ilvl') lookup.notes.push(`matched tier requires ilvl ${cands[0].tierLevel} > item level ${ctx.itemLevel}`)
+  const cat = ctx.catalyst
+  if (cat && cset.some((m) => scalarFor(ctx, m) !== 1)) {
+    lookup.catalyst = { name: cat.name, descriptor: cat.descriptor, quality: cat.quality, inferred: cat.inferred }
+    lookup.notes.push(
+      cat.inferred
+        ? `fits only with ${cat.quality}% ${cat.descriptor} catalyst quality, which the export does not record (inferred)`
+        : `value scaled by ${cat.quality}% ${cat.descriptor} catalyst quality`,
+    )
+  }
+  return lookup
+}
+
+// No Catalyst header, yet some lines fit nothing: a catalyst the export dropped can explain them (PoB only writes
+// "Catalyst:"/"CatalystQuality:" when its own item has one set). Try each catalyst at 20%; one that places the most
+// of those lines, and no other catalyst places as many, is applied to them, marked inferred. Lines that already
+// matched are left alone, and a tie is only noted.
+function inferCatalyst(ctx, idx, lines, item) {
+  const open = lines.filter((l) => l && l.mod.lookup?.status === 'unmatched')
+  if (!open.length) return
+  const tries = CATALYSTS.map((c) => {
+    const cctx = { ...ctx, catalyst: { ...c, quality: INFERRED_CATALYST_QUALITY, inferred: true } }
+    return { cctx, n: open.filter((l) => resolveLine(cctx, idx, l, item).source).length }
+  }).sort((a, b) => b.n - a.n)
+  const best = tries[0]
+  if (!best.n) return
+  const tied = tries.filter((t) => t.n === best.n)
+  if (tied.length > 1) {
+    const names = tied.map((t) => t.cctx.catalyst.descriptor).join(' / ')
+    for (const l of open) l.mod.lookup.notes.push(`some lines would fit with ${INFERRED_CATALYST_QUALITY}% catalyst quality of one of: ${names}`)
+    return
+  }
+  // A catalyst scales every matching mod on the item, so rematch all of it. A line that fit unscaled but fits
+  // nothing scaled keeps its unscaled lookup, with a note: it contradicts the inference and is shown, not hidden.
+  const before = lines.map((l) => l?.mod.lookup)
+  matchLines(best.cctx, idx, lines, item)
+  lines.forEach((l, i) => {
+    if (!l || !before[i] || l.mod.lookup.status !== 'unmatched' || before[i].status === 'unmatched') return
+    l.mod.lookup = before[i]
+    l.mod.lookup.notes.push(`does not fit with the inferred ${INFERRED_CATALYST_QUALITY}% ${best.cctx.catalyst.descriptor} catalyst quality`)
+  })
+}
+
 function annotateItem(item, idx, warnings) {
   if (item.rarity !== 'RARE' && item.rarity !== 'MAGIC') return
   const spawn = item.base ? groupsFor(idx, item.base) : null
   const essenceIds = spawn ? idx.essenceModsByType.get(spawn.essenceType) ?? new Set() : new Set()
-  const ctx = { idx, spawn, itemLevel: item.itemLevel ?? null, essenceIds }
+  const ctx = { idx, spawn, itemLevel: item.itemLevel ?? null, essenceIds, catalyst: catalystOf(item) }
   const mods = item.mods
   // Affix lines only: implicit, enchant and rune lines are skipped.
   const lines = mods.map((m) => {
@@ -372,6 +495,14 @@ function annotateItem(item, idx, warnings) {
     for (const l of lines) if (l) l.mod.lookup = { status: 'no-base', tier: null, tierLabel: null, affix: null, candidates: [], notes: [`base "${item.base}" not in the base table`] }
     return
   }
+  matchLines(ctx, idx, lines, item)
+  if (!ctx.catalyst) inferCatalyst(ctx, idx, lines, item)
+  affixBudgetCheck(item, lines, warnings)
+}
+
+// Passes 1-3 over an item's affix lines; sets each line's mod.lookup.
+function matchLines(ctx, idx, lines, item) {
+  const spawn = ctx.spawn
   const claimed = new Set()
   // Pass 1: hybrids, anywhere on the item (F5), longest line-count first so a 3-line mod wins over a 2-line one
   // that happens to share a line's template.
@@ -395,7 +526,7 @@ function annotateItem(item, idx, warnings) {
       if (ok.length) group = ok
     }
     const indices = group[0].indices
-    const allSeparate = indices.every((ix) => singleCandidates(idx, lines[ix]).some((m) => m.s === spawn.src && spawn.groups.get(m.g)?.includes(m)))
+    const allSeparate = indices.every((ix) => singleCandidates(idx, lines[ix], ctx).some((m) => m.s === spawn.src && spawn.groups.get(m.g)?.includes(m)))
     if (allSeparate) notes.push('hybrid-or-separate')
     for (let k = 0; k < indices.length; k++) {
       const l = lines[indices[k]]
@@ -416,23 +547,9 @@ function annotateItem(item, idx, warnings) {
     const l = lines[i]
     if (!l || claimed.has(i)) continue
     claimed.add(i)
-    let { source, mods: cset } = resolveLine(ctx, idx, l, item)
+    const { source, mods: cset } = resolveLine(ctx, idx, l, item)
     if (source) {
-      const notes = []
-      if (source === 'affix' && ctx.itemLevel !== null && cset.length > 1) {
-        const ok = cset.filter((m) => m.lv <= ctx.itemLevel)
-        if (ok.length && ok.length < cset.length) notes.push(`excluded ${cset.length - ok.length} tier(s) above item level ${ctx.itemLevel}`)
-        if (ok.length) cset = ok
-      }
-      const cands = cset.map((mod) => describeAny(ctx, mod, 0, l.vals, l.mod.range, source))
-      let status = source !== 'affix' ? 'off-base' : cands.length === 1 ? 'exact' : 'ambiguous'
-      if (status === 'exact' && ctx.itemLevel !== null && cands[0].tierLevel > ctx.itemLevel) status = 'exact-above-ilvl'
-      if (source !== 'affix') notes.push(`resolved via ${source} mods, not this base's normal affixes`)
-      if (cands.length > 1) notes.push(`${cands.length} candidate mods`)
-      const lookup = finish(ctx, status, cands, notes)
-      lookup.source = source
-      if (status === 'exact-above-ilvl') lookup.notes.push(`matched tier requires ilvl ${cands[0].tierLevel} > item level ${ctx.itemLevel}`)
-      setLookup(l, lookup)
+      setLookup(l, resolvedLookup(ctx, l, source, cset))
       continue
     }
     // Pass 3: sum decomposition (F5) - only for plain explicit/fractured lines with one rolled number.
@@ -472,8 +589,11 @@ function annotateItem(item, idx, warnings) {
     }
     l.mod.lookup = { status: 'unmatched', tier: null, tierLabel: null, affix: null, source: 'unknown', candidates: [], notes: unmatchedNotes(ctx, idx, l, item) }
   }
-  // Item-level affix budget (F budget constraint): counts assigned prefixes/suffixes, including each part of a
-  // 'combined' line, against the base's prefix/suffix allowance (adjusted for "Modifier allowed" implicits).
+}
+
+// Item-level affix budget (F budget constraint): counts assigned prefixes/suffixes, including each part of a
+// 'combined' line, against the base's prefix/suffix allowance (adjusted for "Modifier allowed" implicits).
+function affixBudgetCheck(item, lines, warnings) {
   const budget = affixBudget(item)
   const counts = { prefix: 0, suffix: 0 }
   for (const l of lines) {
