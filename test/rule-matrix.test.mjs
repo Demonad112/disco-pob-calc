@@ -1,7 +1,7 @@
 // Rule matrix: auto-config (--auto-config) on every corpus fixture, asserting which Tier 1 keys must fire and which
 // must not. A rule needs a fixture that fires it and one that must not (the plan's "positive and negative" rule).
 //   npm run test:rule-matrix        (needs build/native/pobcalc)
-// All fixtures except ninja-default are SYNTHETIC (scripts/make-corpus.mjs); the reason for each row is the fixture note.
+// All fixtures except ninja-default, monk-configured and monk-unconfigured are SYNTHETIC (scripts/make-corpus.mjs); the reason for each row is the fixture note.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { label, manifest, pool, runFixture, skip } from './corpus.mjs'
@@ -48,6 +48,12 @@ const RULES = {
     // nothing reserving Life.
     defensive: ['conditionBeenHitRecently'],
     absent: ['conditionBeenSavageHitRecently', 'conditionHitByFireDamageRecently', 'conditionHitByColdDamageRecently', 'conditionHitByLightningDamageRecently', 'conditionLowLife', 'conditionStunnedRecently'],
+  },
+  'monk-configured': {
+    why: 'real app export with the Config fully set: every key it sets is never overridden (Power Charges, Combo 20, Rage, crit / non-crit, Shock, Daze, Chill, Frozen recently, ES); Profane Ritual is the only thing applied (Profane Ground, not set by the export); Ignite (31% uptime) and Freeze (32 s to fill) are only suggested',
+    applied: ['conditionEnemyOnProfaneGround'],
+    notApplied: ['usePowerCharges', 'multiplierCombo', 'multiplierRage', 'conditionCritRecently', 'conditionNonCritRecently', 'conditionEnemyShocked', 'conditionShockedEnemyRecently', 'conditionEnemyDazed', 'conditionEnemyChilled', 'conditionChilledEnemyRecently', 'conditionFrozenEnemyRecently', 'conditionHaveEnergyShield', 'conditionEnemyIgnited', 'conditionEnemyFrozen'],
+    suggested: ['conditionEnemyIgnited', 'conditionEnemyFrozen'],
   },
   'defensive-consumers': {
     why: 'consumers of being hit, Low Life, Low ES and Stunned recently, with no Life reservation or mechanic keeping you there: only being hit is suggested (Tier 2, on TotalEHP)',
