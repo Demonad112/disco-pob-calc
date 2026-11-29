@@ -1,5 +1,21 @@
 [
   {
+    "id": "monk-configured",
+    "synthetic": false,
+    "archetypes": [
+      "spell",
+      "charges-with-generator",
+      "es-evasion",
+      "ailments"
+    ],
+    "note": "a real app export of the same Monk with the Config set (Storm Wave main skill, PoB Community Fork 0.23.1): TotalDPS 420,111, Full DPS 1,593,648",
+    "mainSkill": "Storm Wave",
+    "TotalDPS": 420111.45462477,
+    "positive": [
+      "PlayerStat.TotalDPS"
+    ]
+  },
+  {
     "id": "monk-unconfigured",
     "synthetic": false,
     "archetypes": [
