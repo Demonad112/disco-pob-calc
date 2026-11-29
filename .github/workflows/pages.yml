@@ -43,6 +43,7 @@ jobs:
           node --test test/data-fresh.test.mjs
           node --test test/affix-tiers.test.mjs
           node --test test/modrange.test.mjs
+          node --test test/decode.test.mjs
           node --test test/gem-data.test.mjs
 
       # emsdk pinned by tag (scripts/install-emsdk.sh): no `emsdk update`, which fetches an unpinned archive of

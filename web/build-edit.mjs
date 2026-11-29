@@ -195,6 +195,7 @@ function addMod(xml, e, options) {
   const last = mods.length ? mods[mods.length - 1] : ctx.layout.implicitsAt
   if (last < 0) throw new EditError('Item has no Implicits line to anchor a new mod after.')
   const indent = TAGS.exec(lines[last])[1]
+  if (typeof (e.line ?? e.text) !== 'string' || !(e.line ?? e.text).trim()) throw new EditError('addMod needs text or line.')
   const text = e.line ?? `${e.tags ?? ''}${e.text}`
   // new explicit goes after the last mod line, before Corrupted/Mirrored flags
   const insertAt = Math.min(last + 1, firstFlag ?? Infinity)
@@ -219,12 +220,21 @@ function removeMod(xml, e, options) {
   return closeItem(xml, node, ctx, lines, ranges)
 }
 
-/** Replace an item's whole raw text (keep its id and any slot references). `text` is PoB item text, newline-separated. */
+/** Replace an item's whole raw text (keep its id and any slot references). `text` is PoB item text, newline-separated.
+ *  Its <ModRange> children are kept as they are unless `ranges` ([{ id, range }], PoB's 1-based ids) replaces them;
+ *  pass `ranges: []` to drop them. */
 function setItem(xml, e) {
+  if (typeof e.text !== 'string' || !e.text.trim()) throw new EditError('setItem needs text.')
   const node = itemNode(xml, e.itemId)
+  const ctx = openItem(xml, node)
+  let ranges = ctx.ranges
+  if (e.ranges !== undefined) {
+    if (!Array.isArray(e.ranges) || e.ranges.some((r) => !Number.isInteger(r?.id) || r.id < 1 || r.range === undefined)) throw new EditError('setItem ranges must be [{ id, range }] with 1-based integer ids.')
+    ranges = e.ranges.map((r) => ({ id: r.id, range: String(r.range) }))
+  }
   const ind = indentOf(xml, node)
-  const body = String(e.text).replace(/\r/g, '').replace(/^\n+|\s+$/g, '')
-  return splice(xml, node.openEnd, node.closeStart, `\n${ind}\t${escText(body)}\n${ind}`)
+  const body = e.text.replace(/\r/g, '').replace(/^\n+|\s+$/g, '')
+  return closeItem(xml, node, ctx, ['', `${ind}\t${body}`], ranges)
 }
 
 // ---------- skills ----------
@@ -308,6 +318,9 @@ function setGem(xml, e) {
   const attrs = {}
   for (const k of ['level', 'quality', 'enabled', 'count']) if (e[k] !== undefined) attrs[k] = e[k]
   if (!Object.keys(attrs).length) throw new EditError('setGem needs level, quality, enabled or count.')
+  for (const k of ['level', 'count']) if (k in attrs && !(Number.isInteger(attrs[k]) && attrs[k] >= 1)) throw new EditError(`setGem ${k} must be an integer >= 1.`)
+  if ('quality' in attrs && !(Number.isInteger(attrs.quality) && attrs.quality >= 0)) throw new EditError('setGem quality must be an integer >= 0.')
+  if ('enabled' in attrs && typeof attrs.enabled !== 'boolean') throw new EditError('setGem enabled must be a boolean.')
   return setAttrs(xml, n, attrs)
 }
 
