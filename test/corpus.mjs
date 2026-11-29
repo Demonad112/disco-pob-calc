@@ -42,6 +42,9 @@ export async function pool(items, fn, limit = 4) {
   return out
 }
 
-/** <PlayerStat stat=".." value=".."/> (or MinionStat) entries of a PoB export XML as an object. */
+/** <PlayerStat stat=".." value=".."/> (or MinionStat) entries, attributes in either order, of a PoB export XML as an object. */
 export const xmlStats = (xml, tag) =>
-  Object.fromEntries([...xml.matchAll(new RegExp(`<${tag} stat="([^"]+)" value="([^"]+)"/>`, 'g'))].map((m) => [m[1], Number(m[2])]))
+  Object.fromEntries([...xml.matchAll(new RegExp(`<${tag}\\s([^>]*?)/>`, 'g'))].flatMap((m) => {
+    const stat = /\bstat="([^"]+)"/.exec(m[1])?.[1], value = /\bvalue="([^"]+)"/.exec(m[1])?.[1]
+    return stat !== undefined && value !== undefined ? [[stat, Number(value)]] : []
+  }))

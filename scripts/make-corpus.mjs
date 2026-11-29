@@ -55,6 +55,7 @@ const CONTAGION = { gem: 'SkillGemContagion', name: 'Contagion', skill: 'Contagi
 // Power Charge generator facts about ninja-default: node 65204 (+2 max Power Charges) takes the maximum from 5 to the
 // base 3; Profane Ritual (group 11) is the only skill that generates charges.
 export const FIXTURES = [
+  { id: 'bloodmage-comet', synthetic: false, src: 'bloodmage-comet', srcDir: 'fixtures/corpus/', archetypes: ['spell', 'meta-skill', 'es-evasion', 'ailments'], note: 'a real export of a level 91 Witch / Blood Mage re-exported from PoB2 desktop after importing a poe.ninja code (Comet supported by Cast on Critical as main skill, Config partly set): TotalDPS 336,761, FullDPS 0 (the main group is excluded from Full DPS)', edit: (x) => x },
   { id: 'monk-configured', synthetic: false, src: 'monk-configured', srcDir: 'fixtures/corpus/', archetypes: ['spell', 'charges-with-generator', 'es-evasion', 'ailments'], note: 'a real app export of the same Monk with the Config set (Storm Wave main skill, PoB Community Fork 0.23.1): TotalDPS 420,111, Full DPS 1,593,648', edit: (x) => x },
   { id: 'monk-unconfigured', synthetic: false, src: 'monk-unconfigured', archetypes: ['spell', 'charges-with-generator', 'es-evasion', 'ailments'], note: 'a real app export of the ninja-default Monk with an empty Config tab (PoB wrote its PlayerStat block): the auto-config reference', edit: (x) => x },
   { id: 'ninja-default', synthetic: false, archetypes: ['spell', 'charges-with-generator', 'es-evasion'], note: 'the real export; Config as the player set it', edit: (x) => x },
@@ -87,7 +88,12 @@ function recompute(xml, id) {
   return res
 }
 
-const xmlStats = (xml, tag) => Object.fromEntries([...xml.matchAll(new RegExp(`<${tag} stat="([^"]+)" value="([^"]+)"/>`, 'g'))].map((m) => [m[1], Number(m[2])]))
+// Same as test/corpus.mjs xmlStats: attributes in either order (PoB desktop writes value before stat).
+const xmlStats = (xml, tag) =>
+  Object.fromEntries([...xml.matchAll(new RegExp(`<${tag}\\s([^>]*?)/>`, 'g'))].flatMap((m) => {
+    const stat = /\bstat="([^"]+)"/.exec(m[1])?.[1], value = /\bvalue="([^"]+)"/.exec(m[1])?.[1]
+    return stat !== undefined && value !== undefined ? [[stat, Number(value)]] : []
+  }))
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const manifest = []

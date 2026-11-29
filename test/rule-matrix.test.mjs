@@ -1,7 +1,7 @@
 // Rule matrix: auto-config (--auto-config) on every corpus fixture, asserting which Tier 1 keys must fire and which
 // must not. A rule needs a fixture that fires it and one that must not (the plan's "positive and negative" rule).
 //   npm run test:rule-matrix        (needs build/native/pobcalc)
-// All fixtures except ninja-default, monk-configured and monk-unconfigured are SYNTHETIC (scripts/make-corpus.mjs); the reason for each row is the fixture note.
+// All fixtures except ninja-default, monk-configured, monk-unconfigured and bloodmage-comet are SYNTHETIC (scripts/make-corpus.mjs); the reason for each row is the fixture note.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { label, manifest, pool, runFixture, skip } from './corpus.mjs'
@@ -54,6 +54,12 @@ const RULES = {
     applied: ['conditionEnemyOnProfaneGround'],
     notApplied: ['usePowerCharges', 'multiplierCombo', 'multiplierRage', 'conditionCritRecently', 'conditionNonCritRecently', 'conditionEnemyShocked', 'conditionShockedEnemyRecently', 'conditionEnemyDazed', 'conditionEnemyChilled', 'conditionChilledEnemyRecently', 'conditionFrozenEnemyRecently', 'conditionHaveEnergyShield', 'conditionEnemyIgnited', 'conditionEnemyFrozen'],
     suggested: ['conditionEnemyIgnited', 'conditionEnemyFrozen'],
+  },
+  'bloodmage-comet': {
+    why: 'real export (Comet via Cast on Critical) with the Config mostly set: crit, Chill, Ignite and Bleed are set by the export and never overridden; nothing is applied; Armour Break is in the build but moves nothing (inert); "crit in the past 8s" is only suggested (Tier 2)',
+    notApplied: ['conditionCritRecently', 'conditionEnemyChilled', 'conditionEnemyIgnited', 'conditionEnemyBleeding', 'conditionEnemyArmourBroken'],
+    suggested: ['conditionCritInPast8Sec'],
+    inert: ['conditionEnemyArmourBroken'],
   },
   'defensive-consumers': {
     why: 'consumers of being hit, Low Life, Low ES and Stunned recently, with no Life reservation or mechanic keeping you there: only being hit is suggested (Tier 2, on TotalEHP)',
