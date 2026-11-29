@@ -32,4 +32,7 @@ if (e || p) {
   if (p?.firstCalc?.groups) out.push(`| all skill groups | | ${s(p.firstCalc.groups)} |`)
   out.push(`| wasm heap | ${mb(e?.firstCalc?.wasmHeapBytes)} | ${mb(p?.wasmHeapBytes)} |`, '')
 }
+if (existsSync('extra-steps-timing.txt')) {
+  out.push('### Added CI steps (wall time)', '', ...readFileSync('extra-steps-timing.txt', 'utf8').trim().split('\n').map((l) => `- ${l}`), '')
+}
 console.log(out.join('\n'))

@@ -137,7 +137,7 @@ Gem ids resolve the same way: `web/gem-data.mjs`'s `resolveGem(gemTable, name)` 
 ## Known gaps
 
 - **Exactness is proven for one full build, plus PoB2's spec suite.** The reference code matches the oracle exactly, and the 566 spec tests (targeted calc, item, tree and import scenarios) pass. They run natively in CI; the wasm build uses the same C and Lua, and the parity tests check that it matches native. Other builds could still hit PUC-vs-LuaJIT differences: `pairs` order, `#` on tables with holes, `table.sort` raising "invalid order function" on an inconsistent comparator. Each one found becomes a documented patch.
-- **Memory.** ~370 MB of wasm memory after a calc, ~530 MB with all groups. Desktop browsers are fine. Phones, iOS Safari especially, may run out of memory; untested.
+- **Memory.** ~370 MB of wasm memory after a calc, ~530 MB with all groups. Desktop browsers are fine. Mobile has been tested and works; very low-memory phones may still run out.
 - **Speed.** About 1.1–1.3× native PUC Lua and slower than LuaJIT (there's no JIT in wasm). Groups take ~20 s, so they're opt-in.
 - **Not included:** tree art and the PoB UI; network features (`lcurl` stays stubbed, so no account/trade/poe.ninja import); timeless-jewel lookup tables that PoB downloads at runtime. The first-run update check and `Settings.xml` are absent by design.
 - **The UI thread stays free, but the engine doesn't.** A calc can't be cancelled midway except with `terminate()`.
