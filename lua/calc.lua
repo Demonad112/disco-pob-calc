@@ -51,7 +51,9 @@ local function mainSkillInfo()
 	local ms = env and env.player and env.player.mainSkill
 	local ge = ms and ms.activeEffect and ms.activeEffect.grantedEffect
 	local out = build.calcsTab.mainOutput or {}
-	local info = { skill = ge and ge.name or nil, mainSocketGroup = build.mainSocketGroup }
+	-- showAverage: PoB shows this skill's hit as an average per use (no DPS), so CombinedDPS can sit below TotalDPS.
+	local info = { skill = ge and ge.name or nil, mainSocketGroup = build.mainSocketGroup,
+		showAverage = (ms and ms.skillData and ms.skillData.showAverage) == true }
 	for _, hand in ipairs({ "MainHand", "OffHand" }) do
 		if type(out[hand]) == "table" then
 			local h = {}
@@ -91,6 +93,8 @@ function M.calc(xml, wantGroups, opts)
 	-- opts.fullDps: "all" = count every enabled skill group in Full DPS (PoB only sums groups with includeInFullDPS),
 	-- "export" / nil = as the export has it. fullDpsInfo records both totals.
 	local fullMode = (opts and opts.fullDps) or "export"
+	-- opts.includeExport == false: leave snapshot.export out (see headless.snapshot).
+	local snapOpts = { includeExport = not (opts and opts.includeExport == false) }
 	local fullInfo
 	pob.load = function(x)
 		local loadError = plainLoad(x)
@@ -125,7 +129,7 @@ function M.calc(xml, wantGroups, opts)
 		local done, res = pcall(groupsLib.run, pob, xml, function(loadError)
 			timings.load = now() - t0
 			local ts = now()
-			snap = pob.snapshot(loadError)
+			snap = pob.snapshot(loadError, snapOpts)
 			if not loadError then mainSkill = mainSkillInfo() end
 			timings.snapshot = now() - ts
 			tGroups = now()
@@ -140,7 +144,7 @@ function M.calc(xml, wantGroups, opts)
 			local loadError = pob.load(xml)
 			timings.load = now() - t0
 			local ts = now()
-			snap = pob.snapshot(loadError)
+			snap = pob.snapshot(loadError, snapOpts)
 			if not loadError then mainSkill = mainSkillInfo() end
 			timings.snapshot = now() - ts
 		end)
@@ -189,7 +193,7 @@ function M.setConfig(opts)
 		end
 		timings.load = now() - t0
 		local ts = now()
-		snap = pob.snapshot(nil)
+		snap = pob.snapshot(nil, { includeExport = opts.includeExport ~= false })
 		mainSkill = mainSkillInfo()
 		timings.snapshot = now() - ts
 	end)
@@ -213,6 +217,7 @@ function M.setFullDps(indexes)
 	if not pristine or pob.needsRestart() or not (build and build.skillsTab) then
 		return encode({ error = "no build loaded: calculate it first" })
 	end
+	local includeExport = not (type(indexes) == "table" and indexes.includeExport == false)
 	if type(indexes) == "table" and indexes.indexes then indexes = indexes.indexes end
 	local want = {}
 	for _, i in ipairs(type(indexes) == "table" and indexes or {}) do
@@ -231,7 +236,7 @@ function M.setFullDps(indexes)
 		if rerr then error(rerr, 0) end
 		timings.load = now() - t0
 		local ts = now()
-		snap = pob.snapshot(nil)
+		snap = pob.snapshot(nil, { includeExport = includeExport })
 		mainSkill = mainSkillInfo()
 		timings.snapshot = now() - ts
 	end)

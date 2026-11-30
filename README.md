@@ -53,14 +53,16 @@ The result has the same shape as `upgraded-disco-companion`'s `services/pob-engi
 ```
 { pobVersion, pinCommit,
   snapshot: { pobVersion, pinCommit, loadError, stats, fullDpsSkills,
-              export: { PlayerStat, MinionStat, FullDPSSkill } },
+              export: { PlayerStat, MinionStat, FullDPSSkill } },   // left out with { export: false }
   groups: { groups, rows } | null,          // only with { groups: true }
   ms, cached: false,
   // additions:
-  mainSkill: { skill, mainSocketGroup, mainHand: { PhysicalHitAverage, FireHitAverage, …, TotalMin, TotalMax } },
+  mainSkill: { skill, mainSocketGroup, showAverage, mainHand: { PhysicalHitAverage, FireHitAverage, …, TotalMin, TotalMax } },
   timings: { decodeMs, treeMs, engineMs, totalMs, engine: { load, snapshot, groups, luaHeapBytes } },
   wasmHeapBytes }
 ```
+
+`export: false` (on `calc`, `setConfig` and `setFullDps`) skips `snapshot.export`, PoB's own `SaveDB` + XML re-parse of PlayerStat/MinionStat/FullDPSSkill (~30 ms wasm per snapshot); `stats` and `fullDpsSkills` are unchanged. Default `true`, so the companion shape is untouched. `mainSkill.showAverage` is PoB's flag for skills it shows as an average per use rather than DPS (why CombinedDPS can sit below TotalDPS).
 
 `stats` holds every displayStat / extraSaveStat PoB has for the build: DPS, crit, life/ES/mana/spirit, resists and overcap, EHP, max hit per type, block, deflection, evade and more. Errors reject with `err.kind`: `decode` (not a PoB2 code), `engine` (PoB's own error message) or `fatal` (crash or out of memory; the next call starts a fresh engine). Calls are serialised in one module worker. Browsers only start workers from the page's own origin, so another site can't import `pob-calc.js` from the Pages URL. Copy `dist/` (any path) into that site and import it from there; `init({ baseUrl })` points at the folder if it isn't next to `pob-calc.js`.
 

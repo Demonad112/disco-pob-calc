@@ -97,15 +97,17 @@ export async function decode(codeOrXml) {
 /**
  * Calculate one build.
  * @param {string} codeOrXml a PoB2 export code, or its decoded <PathOfBuilding2> XML
- * @param {{ fullDps?: 'all' | 'export', groups?: boolean, autoConfig?: boolean | 'apply' | 'suggest', overrides?: Record<string, boolean | number | string> }} [opts] groups: also recalculate every skill group (slow).
+ * @param {{ fullDps?: 'all' | 'export', groups?: boolean, export?: boolean, autoConfig?: boolean | 'apply' | 'suggest', overrides?: Record<string, boolean | number | string> }} [opts] groups: also recalculate every skill group (slow).
  * autoConfig: enable the Config inputs the build can actually use (charges, Rage, Combo, ES, Daze/Shock, crit-recently)
  * and report them in result.autoConfig; 'suggest' also computes each situational toggle's isolated delta. Off by default.
  * fullDps: 'all' counts every enabled skill group in Full DPS (a theoretical sum; result.fullDps has the rows), 'export' (default) as the build has it.
  * overrides: Config inputs to force (e.g. { enemyIsBoss: 'Boss', usePowerCharges: false }); applied before auto-config, which never overrides them.
+ * export: false leaves result.snapshot.export out (PoB's own PlayerStat/MinionStat/FullDPSSkill re-parse); snapshot.stats is
+ * unchanged. Default true (services/pob-engine's shape). Also accepted by setConfig() and setFullDps().
  * With 'suggest', result.autoConfig.catalog lists every option the build shows, its state (export|auto|manual|available) and its measured effect.
  */
 export function calc(codeOrXml, opts = {}) {
-  return enqueue(() => send({ type: 'calc', code: codeOrXml, groups: !!opts.groups, autoConfig: opts.autoConfig || false, overrides: opts.overrides || null, fullDps: opts.fullDps || 'export' }))
+  return enqueue(() => send({ type: 'calc', code: codeOrXml, groups: !!opts.groups, autoConfig: opts.autoConfig || false, overrides: opts.overrides || null, fullDps: opts.fullDps || 'export', export: opts.export !== false }))
 }
 
 // Run one worker call after the ones before it. skip() is asked when its turn comes; true resolves null.
@@ -128,13 +130,13 @@ function enqueue(job, skip) {
  * Change the Config of the build the last calc() loaded (not with groups) and recalculate it. The worker keeps the build
  * loaded, so this skips decoding and loading it: ~0.5-1 s instead of calc()'s load plus the catalog's trials.
  * Starts again from the export's own Config, then applies `overrides` and auto-config like calc() does.
- * @param {{ autoConfig?: boolean | 'apply' | 'suggest', overrides?: Record<string, boolean | number | string>, trials?: number, catalog?: boolean, deltas?: boolean }} [opts]
+ * @param {{ autoConfig?: boolean | 'apply' | 'suggest', overrides?: Record<string, boolean | number | string>, trials?: number, catalog?: boolean, deltas?: boolean, export?: boolean }} [opts]
  * trials: how many options the catalog measures in this call (default 0: listed, measured by measure()); catalog:
  * false skips the catalog; deltas: also measure each situational toggle (default false).
  * Rejects with kind 'engine' ("no build loaded") when calc() has not loaded one.
  */
 export function setConfig(opts = {}) {
-  return enqueue(() => send({ type: 'setConfig', autoConfig: opts.autoConfig || false, overrides: opts.overrides || null, trials: opts.trials ?? 0, catalog: opts.catalog ?? true, deltas: !!opts.deltas }), opts.skip)
+  return enqueue(() => send({ type: 'setConfig', autoConfig: opts.autoConfig || false, overrides: opts.overrides || null, trials: opts.trials ?? 0, catalog: opts.catalog ?? true, deltas: !!opts.deltas, export: opts.export !== false }), opts.skip)
 }
 
 /**
@@ -143,10 +145,10 @@ export function setConfig(opts = {}) {
  * Result: setConfig()'s shape plus fullDps { mode: 'custom', total, skills, exportedTotal, included }.
  * Rejects with kind 'engine' ("no build loaded") when calc() has not loaded one.
  * @param {number[]} indexes
- * @param {{ skip?: () => boolean }} [opts]
+ * @param {{ skip?: () => boolean, export?: boolean }} [opts]
  */
 export function setFullDps(indexes, opts = {}) {
-  return enqueue(() => send({ type: 'setFullDps', indexes: [...indexes] }), opts.skip)
+  return enqueue(() => send({ type: 'setFullDps', indexes: [...indexes], export: opts.export !== false }), opts.skip)
 }
 
 /**

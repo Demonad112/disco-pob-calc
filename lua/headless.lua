@@ -270,7 +270,9 @@ end
 
 -- Snapshot of the loaded build. Every displayStats / extraSaveStats key present in mainOutput (childStat keys
 -- dotted, e.g. MainHand.Accuracy), regardless of the skill-flag filter PoB applies when saving.
-function M.snapshot(loadError)
+-- opts.includeExport == false skips `export` (PoB's own SaveDB + ParseXML of PlayerStat/MinionStat/FullDPSSkill), the
+-- costliest part of a snapshot; callers that only read `stats` can opt out. Default: included.
+function M.snapshot(loadError, opts)
 	local snap = {
 		pobVersion = launch and launch.versionNumber or nil,
 		pinCommit = M.pinCommit,
@@ -323,7 +325,9 @@ function M.snapshot(loadError)
 	end
 	snap.resistMax = resistMax
 	snap.fullDpsSkills = fullDpsRows(output.SkillDPS)
-	snap.export = exported()
+	if not (opts and opts.includeExport == false) then
+		snap.export = exported()
+	end
 	return snap
 end
 
