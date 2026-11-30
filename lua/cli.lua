@@ -32,6 +32,7 @@ end
 local profile = os.getenv("POB_AUTOCONFIG_PROFILE")
 if profile then calc.autoconfig.prof = {} end
 if os.getenv("POB_AUTOCONFIG_SLOW") then calc.autoconfig.slowTrials = true end
+if os.getenv("POB_GROUPS_SLOW") then calc.groupsLib.slowRows = true end
 local auto = flags["--auto-config=suggest"] and "suggest" or (flags["--auto-config"] and "apply") or nil
 local fullDps = (flags["--full-dps=all"] and "all") or (flags["--full-dps=export"] and "export") or nil
 io.stdout:write(calc.calc(text, flags["--groups"] == true, { autoConfig = auto, overrides = overrides, fullDps = fullDps }), "\n")

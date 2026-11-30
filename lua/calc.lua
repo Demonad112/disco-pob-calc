@@ -10,7 +10,7 @@ local groupsLib = dofile(here .. "/groups_lib.lua")
 local autoconfig = dofile(here .. "/autoconfig.lua")
 local now = pobhost.now
 
-local M = { pob = pob, autoconfig = autoconfig }
+local M = { pob = pob, autoconfig = autoconfig, groupsLib = groupsLib }
 
 -- The Config inputs as the last load left them (before auto-config or overrides touched them), kept while that
 -- build stays loaded so setConfig can start from the export again without decoding and loading it a second time.
