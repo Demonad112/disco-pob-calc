@@ -64,6 +64,25 @@ test(`wasm engine reproduces PoB2 v0.23.1 for the reference code (${fromDist ? '
     assert.deepEqual(compareToOracle(again, oracle, null), [])
   })
 
+  // includeExport: false drops snapshot.export only; stats, fullDpsSkills and mainSkill stay identical.
+  t0 = performance.now()
+  const lean = engine.calc(xml, { includeExport: false })
+  timings.noExportCalcMs = performance.now() - t0
+  timings.noExportCalc = lean.timings
+  await t.test('includeExport: false leaves export out and changes nothing else', () => {
+    assert.equal(lean.error, undefined, lean.error)
+    assert.equal(lean.snapshot.export, undefined)
+    assert.deepEqual(lean.snapshot.stats, again.snapshot.stats)
+    assert.deepEqual(lean.snapshot.fullDpsSkills, again.snapshot.fullDpsSkills)
+    assert.deepEqual(lean.mainSkill, again.mainSkill)
+    assert.equal(typeof again.mainSkill.showAverage, 'boolean')
+    const cfg = engine.setConfig({ includeExport: false })
+    assert.equal(cfg.error, undefined, cfg.error)
+    assert.equal(cfg.snapshot.export, undefined)
+    assert.ok(engine.setConfig({}).snapshot.export.PlayerStat, 'setConfig keeps export by default')
+    assert.equal(engine.setFullDps([1], { includeExport: false }).snapshot.export, undefined)
+  })
+
   // The owner's own fixture, when present: it must reproduce the same TotalDPS.
   const own = 'fixtures/Yykiuy.txt'
   if (existsSync(ROOT + own)) {

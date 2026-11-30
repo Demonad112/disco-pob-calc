@@ -47,29 +47,30 @@ export function wrapEngine(Module) {
       return JSON.parse(json)
     },
     /** Calculate one decoded build XML. Returns calc.lua's { snapshot, groups, autoConfig, timings } or { error, timings }.
-     *  autoConfig: false (as exported), true/'apply' (enable usable Config inputs), 'suggest' (+ per-toggle deltas). */
-    calc(xml, { groups = false, autoConfig = false, overrides = null, fullDps = 'export' } = {}) {
+     *  autoConfig: false (as exported), true/'apply' (enable usable Config inputs), 'suggest' (+ per-toggle deltas).
+     *  includeExport: false leaves snapshot.export out (skips PoB's SaveDB + ParseXML; stats are unchanged). */
+    calc(xml, { groups = false, autoConfig = false, overrides = null, fullDps = 'export', includeExport = true } = {}) {
       const auto = autoConfig === 'suggest' ? '"suggest"' : autoConfig ? '"apply"' : 'nil'
       Module.FS.writeFile('/tmp/build.xml', xml)
       const json = evalLua(
         `local f = assert(io.open("/tmp/build.xml", "rb")); local xml = f:read("*a"); f:close()
          os.remove("/tmp/build.xml")
-         return CALC.calc(xml, ${groups ? 'true' : 'false'}, { autoConfig = ${auto}, overrides = ${luaOverrides(overrides)}, fullDps = ${fullDps === 'all' ? '"all"' : '"export"'} })`,
+         return CALC.calc(xml, ${groups ? 'true' : 'false'}, { autoConfig = ${auto}, overrides = ${luaOverrides(overrides)}, fullDps = ${fullDps === 'all' ? '"all"' : '"export"'}, includeExport = ${includeExport !== false} })`,
       )
       return JSON.parse(json)
     },
     /** Change the Config of the build the last calc() loaded and recalculate it, without decoding or loading it again.
      *  Returns calc.lua's setConfig result ({ snapshot, mainSkill, autoConfig, timings } or { error }).
-     *  opts: { autoConfig, overrides, trials, catalog, deltas }. calc() with groups invalidates the loaded build. */
-    setConfig({ autoConfig = false, overrides = null, trials = 0, catalog = true, deltas = false } = {}) {
-      const req = { overrides: overrides ?? {}, trials, catalog, deltas }
+     *  opts: { autoConfig, overrides, trials, catalog, deltas, includeExport }. calc() with groups invalidates the loaded build. */
+    setConfig({ autoConfig = false, overrides = null, trials = 0, catalog = true, deltas = false, includeExport = true } = {}) {
+      const req = { overrides: overrides ?? {}, trials, catalog, deltas, includeExport: includeExport !== false }
       if (autoConfig) req.autoConfig = autoConfig === 'suggest' ? 'suggest' : 'apply' // JSON null would decode to dkjson.null (truthy in Lua)
       return JSON.parse(requestLua('setConfig', req))
     },
     /** Include exactly the socket groups at `indexes` (1-based) in Full DPS on the loaded build and recalculate.
      *  Returns { snapshot, mainSkill, fullDps: { mode: 'custom', total, skills, exportedTotal, included }, timings } or { error }. */
-    setFullDps(indexes) {
-      return JSON.parse(requestLua('setFullDps', { indexes: [...indexes] }))
+    setFullDps(indexes, { includeExport = true } = {}) {
+      return JSON.parse(requestLua('setFullDps', { indexes: [...indexes], includeExport: includeExport !== false }))
     },
     /** Measure Config options on the loaded build as configured now. specs: [{ key, values?: number[] }].
      *  Returns { measured: [{ key, effect | options | perUnit/total | trials }], ms } or { error }. */

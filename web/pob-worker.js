@@ -1,7 +1,7 @@
 // Module worker that owns the engine: one PoB2 instance, one build at a time (pob-calc.js serialises calls).
 //
 // Messages in:  { id, type: 'init', baseUrl }            -> { id, ok, info }
-//               { id, type: 'calc', code, groups, autoConfig, overrides } -> { id, ok, result } | { id, ok: false, error, kind }
+//               { id, type: 'calc', code, groups, autoConfig, overrides, export } -> { id, ok, result } | { id, ok: false, error, kind }
 //               { id, type: 'setConfig', autoConfig, overrides, ... }    -> { id, ok, result }   (the build the last calc loaded)
 //               { id, type: 'setFullDps', indexes }                      -> { id, ok, result }   (Full DPS group selection on the loaded build)
 //               { id, type: 'measure', specs }                           -> { id, ok, result: { measured, ms } }
@@ -142,7 +142,7 @@ async function init(base) {
   return info
 }
 
-async function calc(code, groups, autoConfig, overrides, fullDps) {
+async function calc(code, groups, autoConfig, overrides, fullDps, includeExport) {
   const t0 = performance.now()
   const timings = {}
   let t = performance.now()
@@ -155,7 +155,7 @@ async function calc(code, groups, autoConfig, overrides, fullDps) {
   timings.treeMs = performance.now() - t
 
   t = performance.now()
-  const r = engine.calc(xml, { groups, autoConfig, overrides, fullDps })
+  const r = engine.calc(xml, { groups, autoConfig, overrides, fullDps, includeExport })
   timings.engineMs = performance.now() - t
   timings.totalMs = performance.now() - t0
   if (r.error) {
@@ -200,9 +200,9 @@ function setConfig(opts) {
 }
 
 // Same shape as setConfig() plus fullDps { mode: 'custom', total, skills, exportedTotal, included }.
-function setFullDps(indexes) {
+function setFullDps(indexes, includeExport) {
   const t0 = performance.now()
-  const r = engine.setFullDps(indexes)
+  const r = engine.setFullDps(indexes, { includeExport })
   const ms = performance.now() - t0
   if (r.error) throw Object.assign(new Error(r.error), { kind: 'engine' })
   return {
@@ -232,13 +232,13 @@ self.onmessage = async ({ data }) => {
       postMessage({ id, ok: true, info: await init(data.baseUrl) })
     } else if (type === 'calc') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
-      postMessage({ id, ok: true, result: await calc(data.code, !!data.groups, data.autoConfig || false, data.overrides || null, data.fullDps || 'export') })
+      postMessage({ id, ok: true, result: await calc(data.code, !!data.groups, data.autoConfig || false, data.overrides || null, data.fullDps || 'export', data.export !== false) })
     } else if (type === 'setConfig') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
-      postMessage({ id, ok: true, result: setConfig({ autoConfig: data.autoConfig || false, overrides: data.overrides || null, trials: data.trials, catalog: data.catalog, deltas: data.deltas }) })
+      postMessage({ id, ok: true, result: setConfig({ autoConfig: data.autoConfig || false, overrides: data.overrides || null, trials: data.trials, catalog: data.catalog, deltas: data.deltas, includeExport: data.export !== false }) })
     } else if (type === 'setFullDps') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
-      postMessage({ id, ok: true, result: setFullDps(data.indexes || []) })
+      postMessage({ id, ok: true, result: setFullDps(data.indexes || [], data.export !== false) })
     } else if (type === 'measure') {
       if (!info) throw Object.assign(new Error('call init() first'), { kind: 'usage' })
       postMessage({ id, ok: true, result: measure(data.specs || []) })
