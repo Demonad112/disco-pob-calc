@@ -64,14 +64,14 @@ assert.notEqual(noGenXml, baseMaxXml)
 test('off by default: no autoConfig in the result and numbers unchanged', { skip, timeout: 300_000 }, () => {
   const r = calc(bareXml)
   assert.equal(r.autoConfig, null)
-  assert.equal(Math.round(r.snapshot.stats.TotalDPS), 113587)
+  assert.equal(Math.round(r.snapshot.stats.TotalDPS), 123650)
 })
 
 test('apply: raises DPS, applies Tier 1 keys only, reports baseline', { skip, timeout: 300_000 }, () => {
   const r = calc(bareXml, '--auto-config')
   const a = r.autoConfig
   assert.equal(a.error, undefined)
-  assert.equal(Math.round(a.baselineDPS), 113587)
+  assert.equal(Math.round(a.baselineDPS), 123650)
   assert.ok(a.configuredDPS > a.baselineDPS * 2, `configured ${a.configuredDPS}`)
   assert.equal(r.snapshot.stats.TotalDPS, a.configuredDPS)
   assert.ok(a.applied.length > 0)
@@ -262,11 +262,11 @@ test('full DPS: "all" counts every enabled group, "export" keeps the exported (z
   assert.equal(run('--full-dps=export').snapshot.stats.FullDPS ?? 0, 0)
 })
 
-test('setFullDps: only the main group (Storm Wave, #15) is about TotalDPS; every group is more; indexes out of range are ignored', { skip }, () => {
+test('setFullDps: only the main group (Storm Wave, #14) is about TotalDPS; every group is more; indexes out of range are ignored', { skip }, () => {
   const f = join(dir, 'setfull.xml')
   writeFileSync(f, refXml)
   const run = (list) => JSON.parse(execFileSync(native, ['lua/cli.lua', f, `--set-full-dps=${list}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop())
-  const one = run('15')
+  const one = run('14')
   assert.equal(one.error, undefined)
   assert.equal(one.fullDps.mode, 'custom')
   assert.equal(one.fullDps.included, 1)

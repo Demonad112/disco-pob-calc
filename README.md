@@ -4,7 +4,7 @@ Path of Building 2's own calc engine, running fully in the browser: PoB2's Lua (
 
 **Demo:** https://demonad112.github.io/disco-pob-calc/ (paste a PoB2 code, or press *Load sample code*)
 
-Status: prototype. It reproduces PoB2 v0.25.0 exactly for the reference build: TotalDPS 203,790, and all 109 stats, 107 PlayerStats and 21 skill-group rows of the LuaJIT oracle, with 0 mismatches at 1e-9 relative tolerance. PoB2's own spec suite at the same tag (33 files, 566 tests whose expected values were written against LuaJIT) also passes on this runtime.
+Status: prototype. It reproduces PoB2 v0.25.0 exactly for the reference build: TotalDPS 203,790, and all 109 stats, 107 PlayerStats and 21 skill-group rows of the LuaJIT oracle, with 0 mismatches at 1e-9 relative tolerance. PoB2's own spec suite at the same tag (59 files, 1,129 tests whose expected values were written against LuaJIT; one pairs-order known gap) also passes on this runtime.
 
 ## Numbers
 
@@ -89,6 +89,7 @@ The result has the same shape as `upgraded-disco-companion`'s `services/pob-engi
 2. `02-gsub-replacement-5.1`: `%x` with a non-digit `x` in a `gsub` replacement adds `x`, as in 5.1/LuaJIT. 5.2 raises an error, which broke `Classes/TradeHelpers.lua` at start.
 3. `03-format-int-luajit`: `%d`/`%x` truncate like LuaJIT on x86-64, with NaN and ±inf becoming INT64_MIN. 5.2 raises "not a number in proper range", which broke a breakdown line in `Modules/CalcDefence.lua`; a plain C cast would trap in wasm.
 4. `04-env-name-luajit`: `_ENV` is an ordinary name, as in LuaJIT. `dkjson.lua` declares `local _ENV = nil` to block globals on 5.2, and PoB's `sortedkeys` in that file calls the global `table.sort`, so on 5.2 every sorted JSON encode (trade URLs, trade searches) raised "attempt to index upvalue '_ENV'". Found by PoB2's spec suite.
+5. `05-pob2-025-syntax`: PoB2 0.25 uses three syntax extensions that LuaJIT-era Lua lacks (the release's own runtime provides them): safe navigation `a?.b`, `a?[k]`, `a?.[k]` (a nil receiver short-circuits the rest of the suffix chain to nil), `continue` (a contextual keyword, compiled as a goto to a label at the end of the loop body; a variable named `continue` still works), and lambdas `|a, b| -> expr`. All three are implemented in `lparser.c`. Without it `pack.mjs` fails its compile check on `GemTooltip`, `Item`, `PassiveTreeView`, `BuildExportPoE2`, `CalcOffence` and `ModParser`.
 
 The porting log is in [`docs/PORTING.md`](docs/PORTING.md).
 
@@ -138,7 +139,7 @@ Gem ids resolve the same way: `web/gem-data.mjs`'s `resolveGem(gemTable, name)` 
 
 ## Known gaps
 
-- **Exactness is proven for one full build, plus PoB2's spec suite.** The reference code matches the oracle exactly, and the 566 spec tests (targeted calc, item, tree and import scenarios) pass. They run natively in CI; the wasm build uses the same C and Lua, and the parity tests check that it matches native. Other builds could still hit PUC-vs-LuaJIT differences: `pairs` order, `#` on tables with holes, `table.sort` raising "invalid order function" on an inconsistent comparator. Each one found becomes a documented patch.
+- **Exactness is proven for one full build, plus PoB2's spec suite.** The reference code matches the oracle exactly, and PoB2's own spec suite (59 files, 1,129 tests at v0.25.0: targeted calc, item, tree and import scenarios) passes, with one documented known gap (`ConfigModBrowser` keeps the first mod line seen in `pairs` order; the spec expects LuaJIT's order, no calc impact; listed in `lua/spec_runner.lua`). They run natively in CI; the wasm build uses the same C and Lua, and the parity tests check that it matches native. Other builds could still hit PUC-vs-LuaJIT differences: `pairs` order, `#` on tables with holes, `table.sort` raising "invalid order function" on an inconsistent comparator. Each one found becomes a documented patch.
 - **Memory.** ~370 MB of wasm memory after a calc, ~530 MB with all groups. Desktop browsers are fine. Mobile has been tested and works; very low-memory phones may still run out.
 - **Speed.** About 1.1–1.3× native PUC Lua and slower than LuaJIT (there's no JIT in wasm). Groups take ~20 s, so they're opt-in.
 - **Not included:** tree art and the PoB UI; network features (`lcurl` stays stubbed, so no account/trade/poe.ninja import); timeless-jewel lookup tables that PoB downloads at runtime. The first-run update check and `Settings.xml` are absent by design.

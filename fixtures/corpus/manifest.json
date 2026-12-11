@@ -10,7 +10,7 @@
     ],
     "note": "a real export of a level 91 Witch / Blood Mage re-exported from PoB2 desktop after importing a poe.ninja code (Comet supported by Cast on Critical as main skill, Config partly set): TotalDPS 336,761, FullDPS 0 (the main group is excluded from Full DPS)",
     "mainSkill": "Comet",
-    "TotalDPS": 336761.25341974,
+    "TotalDPS": 101397.89227735,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -26,7 +26,7 @@
     ],
     "note": "a real app export of the same Monk with the Config set (Storm Wave main skill, PoB Community Fork 0.23.1): TotalDPS 420,111, Full DPS 1,593,648",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 420111.45462477,
+    "TotalDPS": 458380.46469946,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -42,7 +42,7 @@
     ],
     "note": "a real app export of the ninja-default Monk with an empty Config tab (PoB wrote its PlayerStat block): the auto-config reference",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 113586.92577509,
+    "TotalDPS": 123649.70324701,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -57,7 +57,7 @@
     ],
     "note": "the real export; Config as the player set it",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 186706.45241768,
+    "TotalDPS": 203789.78828433,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -72,7 +72,7 @@
     ],
     "note": "ninja-default with an empty Config tab (main skill Storm Wave)",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 113586.92577509,
+    "TotalDPS": 123649.70324701,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -86,7 +86,7 @@
     ],
     "note": "empty Config, main skill switched to Quarterstaff Strike",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -99,7 +99,7 @@
     ],
     "note": "empty Config, node 65204 removed so max Power Charges is the base 3; Profane Ritual still generates them",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 113586.92577509,
+    "TotalDPS": 123649.70324701,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -112,7 +112,7 @@
     ],
     "note": "as above and Profane Ritual disabled: consumers remain, nothing generates charges",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 113586.92577509,
+    "TotalDPS": 123649.70324701,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -153,7 +153,7 @@
     ],
     "note": "empty Config, extra group Shockwave Totem, main skill = its second active skill \"Shockwave Slam\" (the totem's own damage)",
     "mainSkill": "Shockwave Slam",
-    "TotalDPS": 6944.8843420535,
+    "TotalDPS": 7460.8017824461,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -182,7 +182,7 @@
     ],
     "note": "attack fixture + belt line \"Leeches 5% of Physical Attack Damage as Life\"",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -196,7 +196,7 @@
     ],
     "note": "leech-attack + belt line \"30% increased Damage while Leeching\": a modifier that needs leeching",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -210,7 +210,7 @@
     ],
     "note": "attack fixture + belt line \"20% increased Attack Speed during Onslaught\": a consumer, nothing grants Onslaught",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -224,7 +224,7 @@
     ],
     "note": "onslaught-consumer + belt line \"You have Onslaught\": PoB itself already has Onslaught active",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 91778.265840813,
+    "TotalDPS": 97727.271190951,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -237,7 +237,7 @@
     ],
     "note": "empty Config + keystone Chaos Inoculation (node 56349) added to the allocated nodes",
     "mainSkill": "Storm Wave",
-    "TotalDPS": 113586.92577509,
+    "TotalDPS": 123649.70324701,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -251,7 +251,7 @@
     ],
     "note": "attack fixture + belt lines conditional on being hit, Low Life, Low Energy Shield and being Stunned recently: defensive consumers with no reservation or mechanic that keeps you on Low Life / Low ES / Stunned",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -265,7 +265,7 @@
     ],
     "note": "attack fixture + belt lines \"Reserves 60% of Life\" (ExtraLifeReserved) and \"+3000 to Armour while on Low Life\": a reservation that keeps you on Low Life, so the Low Life consumer is a real candidate",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
@@ -279,7 +279,7 @@
     ],
     "note": "attack fixture + belt lines \"+800 to maximum Life\" and \"+3000 to Armour\"",
     "mainSkill": "Quarterstaff Strike",
-    "TotalDPS": 72342.86836864,
+    "TotalDPS": 77032.084350514,
     "positive": [
       "PlayerStat.TotalDPS"
     ]
