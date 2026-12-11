@@ -153,7 +153,9 @@ function loadBases(dataDir) {
       if (!type || tags === undefined) continue
       const subType = /^\tsubType = "([^"]+)"/m.exec(m[2])?.[1]
       const tagList = [...tags.matchAll(/(\w+) = true/g)].map((x) => x[1]).sort()
-      bases[m[1]] = { type, tags: tagList, buff: buffCountOf(m[2]), essenceType: essenceTypeOf(type, subType, tagList) }
+      // PoB2 0.25 keys itemBases by metadata id and carries the display name in `name`; earlier tags keyed by name.
+      const name = /^\tname = "([^"]+)"/m.exec(m[2])?.[1] ?? m[1]
+      bases[name] = { type, tags: tagList, buff: buffCountOf(m[2]), essenceType: essenceTypeOf(type, subType, tagList) }
     }
   }
   return bases
