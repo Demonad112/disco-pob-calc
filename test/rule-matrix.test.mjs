@@ -50,10 +50,10 @@ const RULES = {
     absent: ['conditionBeenSavageHitRecently', 'conditionHitByFireDamageRecently', 'conditionHitByColdDamageRecently', 'conditionHitByLightningDamageRecently', 'conditionLowLife', 'conditionStunnedRecently'],
   },
   'monk-configured': {
-    why: 'real app export with the Config fully set: every key it sets is never overridden (Power Charges, Combo 20, Rage, crit / non-crit, Shock, Daze, Chill, Frozen recently, ES); Profane Ritual is the only thing applied (Profane Ground, not set by the export); Ignite (31% uptime) and Freeze (32 s to fill) are only suggested',
+    why: 'real app export with the Config fully set: every key it sets is never overridden (Power Charges, Combo 20, Rage, crit / non-crit, Shock, Daze, Chill, Frozen recently, ES); Profane Ritual is the only thing applied (Profane Ground, not set by the export); Freeze (32 s to fill) is only suggested; Ignite is 100% uptime at 71.4% chance/hit under v0.25.0 (31% on v0.23.1), so it is applied-inert (moves no stat), not suggested',
     applied: ['conditionEnemyOnProfaneGround'],
     notApplied: ['usePowerCharges', 'multiplierCombo', 'multiplierRage', 'conditionCritRecently', 'conditionNonCritRecently', 'conditionEnemyShocked', 'conditionShockedEnemyRecently', 'conditionEnemyDazed', 'conditionEnemyChilled', 'conditionChilledEnemyRecently', 'conditionFrozenEnemyRecently', 'conditionHaveEnergyShield', 'conditionEnemyIgnited', 'conditionEnemyFrozen'],
-    suggested: ['conditionEnemyIgnited', 'conditionEnemyFrozen'],
+    suggested: ['conditionEnemyFrozen'],
   },
   'bloodmage-comet': {
     why: 'real export (Comet via Cast on Critical) with the Config mostly set: crit, Chill, Ignite and Bleed are set by the export and never overridden; nothing is applied; Armour Break is in the build but moves nothing (inert); "crit in the past 8s" is only suggested (Tier 2)',

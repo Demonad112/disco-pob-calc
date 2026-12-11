@@ -1,0 +1,170 @@
+diff -ru a/src/lparser.c b/src/lparser.c
+--- a/src/lparser.c
++++ b/src/lparser.c
+@@ -807,6 +807,42 @@
+ }
+ 
+ 
++/*
++** disco-pob-calc patch: PoB2 0.25's Lua extensions.
++** Lambda:  |a, b| -> expr   ==  function(a, b) return expr end
++*/
++static void lambdaexp (LexState *ls, expdesc *e, int line) {
++  FuncState new_fs;
++  BlockCnt bl;
++  expdesc v;
++  int nparams = 0;
++  FuncState *fs;
++  new_fs.f = addprototype(ls);
++  new_fs.f->linedefined = line;
++  open_func(ls, &new_fs, &bl);
++  fs = &new_fs;
++  luaX_next(ls);  /* skip '|' */
++  if (ls->t.token != '|') {
++    do {
++      new_localvar(ls, str_checkname(ls));
++      nparams++;
++    } while (testnext(ls, ','));
++  }
++  checknext(ls, '|');
++  adjustlocalvars(ls, nparams);
++  fs->f->numparams = cast_byte(fs->nactvar);
++  luaK_reserveregs(fs, fs->nactvar);
++  checknext(ls, '-');
++  checknext(ls, '>');
++  expr(ls, &v);
++  luaK_exp2anyreg(fs, &v);
++  luaK_ret(fs, v.u.info, 1);
++  new_fs.f->lastlinedefined = ls->linenumber;
++  codeclosure(ls, e);
++  close_func(ls);
++}
++
++
+ static int explist (LexState *ls, expdesc *v) {
+   /* explist -> expr { `,' expr } */
+   int n = 1;  /* at least one expression */
+@@ -901,9 +937,28 @@
+        primaryexp { '.' NAME | '[' exp ']' | ':' NAME funcargs | funcargs } */
+   FuncState *fs = ls->fs;
+   int line = ls->linenumber;
++  int nilj = NO_JUMP;  /* disco-pob-calc: pending jumps of `?.` / `?[` (short-circuit the rest of the chain) */
+   primaryexp(ls, v);
+   for (;;) {
+     switch (ls->t.token) {
++      case '?': {  /* disco-pob-calc: safe navigation  a?.b  a?.[k]  a?[k]  (nil short-circuits the chain) */
++        expdesc nilv;
++        int rk;
++        luaX_lookahead(ls);
++        if (ls->lookahead.token != '.' && ls->lookahead.token != '[')
++          goto done;
++        luaX_next(ls);  /* skip '?' */
++        luaK_exp2nextreg(fs, v);  /* value in a fresh register R */
++        init_exp(&nilv, VNIL, 0);
++        rk = luaK_exp2RK(fs, &nilv);
++        luaK_codeABC(fs, OP_EQ, 1, v->u.info, rk);  /* R == nil -> take the jump */
++        luaK_concat(fs, &nilj, luaK_jump(fs));
++        if (ls->t.token == '.') {  /* `?.[`: drop the dot */
++          luaX_lookahead(ls);
++          if (ls->lookahead.token == '[') luaX_next(ls);
++        }
++        break;
++      }
+       case '.': {  /* fieldsel */
+         fieldsel(ls, v);
+         break;
+@@ -928,9 +983,14 @@
+         funcargs(ls, v, line);
+         break;
+       }
+-      default: return;
++      default: goto done;
+     }
+   }
++ done:
++  if (nilj != NO_JUMP) {  /* result must sit in R on both paths */
++    luaK_exp2nextreg(fs, v);
++    luaK_patchtohere(fs, nilj);
++  }
+ }
+ 
+ 
+@@ -975,6 +1035,10 @@
+       body(ls, v, 0, ls->linenumber);
+       return;
+     }
++    case '|': {  /* disco-pob-calc: lambda */
++      lambdaexp(ls, v, ls->linenumber);
++      return;
++    }
+     default: {
+       suffixedexp(ls, v);
+       return;
+@@ -1176,6 +1240,16 @@
+ }
+ 
+ 
++/* disco-pob-calc: `continue` == goto to a label at the end of the loop body */
++static void continuelabel (LexState *ls, int strict) {
++  FuncState *fs = ls->fs;
++  Labellist *ll = &ls->dyd->label;
++  int l = newlabelentry(ls, ll, luaS_new(ls->L, "(continue)"), ls->linenumber, fs->pc);
++  ll->arr[l].nactvar = strict ? fs->nactvar : fs->bl->nactvar;
++  findgotos(ls, &ll->arr[l]);
++}
++
++
+ static void gotostat (LexState *ls, int pc) {
+   int line = ls->linenumber;
+   TString *label;
+@@ -1242,6 +1316,7 @@
+   enterblock(fs, &bl, 1);
+   checknext(ls, TK_DO);
+   block(ls);
++  continuelabel(ls, 0);
+   luaK_jumpto(fs, whileinit);
+   check_match(ls, TK_END, TK_WHILE, line);
+   leaveblock(fs);
+@@ -1259,6 +1334,7 @@
+   enterblock(fs, &bl2, 0);  /* scope block */
+   luaX_next(ls);  /* skip REPEAT */
+   statlist(ls);
++  continuelabel(ls, 1);
+   check_match(ls, TK_UNTIL, TK_REPEAT, line);
+   condexit = cond(ls);  /* read condition (inside scope block) */
+   if (bl2.upval)  /* upvalues? */
+@@ -1292,6 +1368,7 @@
+   adjustlocalvars(ls, nvars);
+   luaK_reserveregs(fs, nvars);
+   block(ls);
++  continuelabel(ls, 0);
+   leaveblock(fs);  /* end of scope for declared variables */
+   luaK_patchtohere(fs, prep);
+   if (isnum)  /* numeric for? */
+@@ -1627,6 +1704,26 @@
+       gotostat(ls, luaK_jump(ls->fs));
+       break;
+     }
++    case TK_NAME: {  /* disco-pob-calc: `continue` (contextual keyword) */
++      if (strcmp(getstr(ls->t.seminfo.ts), "continue") == 0) {
++        int nt;
++        luaX_lookahead(ls);
++        nt = ls->lookahead.token;
++        if (nt != '=' && nt != '.' && nt != '[' && nt != '(' && nt != ':' &&
++            nt != ',' && nt != TK_STRING && nt != '{' && nt != TK_ADDEQ &&
++            nt != TK_SUBEQ && nt != TK_MULEQ && nt != TK_DIVEQ &&
++            nt != TK_MODEQ && nt != TK_POWEQ && nt != TK_CONCATEQ) {
++          int g;
++          int cline = ls->linenumber;
++          luaX_next(ls);  /* skip 'continue' */
++          g = newlabelentry(ls, &ls->dyd->gt, luaS_new(ls->L, "(continue)"), cline, luaK_jump(ls->fs));
++          findlabel(ls, g);
++          break;
++        }
++      }
++      exprstat(ls);
++      break;
++    }
+     default: {  /* stat -> func | assignment */
+       exprstat(ls);
+       break;

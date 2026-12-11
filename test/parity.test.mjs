@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { decodePobCode } from '../web/decode.mjs'
+import { decodePobCode, treeVersionsOf } from '../web/decode.mjs'
 import { compareToOracle } from './compare.mjs'
 import { bootDistEngine, bootNodeEngine, pinCommit, ROOT } from './node-engine.mjs'
 
@@ -16,12 +16,13 @@ const oracle = JSON.parse(read('fixtures/oracle/ninja-default.oracle.json'))
 const groupsOracle = JSON.parse(read('fixtures/oracle/ninja-default.groups.oracle.json'))
 const withGroups = process.env.PARITY_GROUPS !== '0'
 const fromDist = process.env.PARITY_SOURCE === 'dist'
-const EXPECTED_TOTAL_DPS = 186706
+const EXPECTED_TOTAL_DPS = 203790
 
-test(`wasm engine reproduces PoB2 v0.23.1 for the reference code (${fromDist ? 'dist packs' : 'repo files'})`, { timeout: 600_000 }, async (t) => {
+test(`wasm engine reproduces PoB2 v0.25.0 for the reference code (${fromDist ? 'dist packs' : 'repo files'})`, { timeout: 600_000 }, async (t) => {
   const timings = { source: fromDist ? 'dist' : 'repo' }
   let t0 = performance.now()
-  const boot = fromDist ? await bootDistEngine() : await bootNodeEngine()
+  const refXml = await decodePobCode(read('fixtures/oracle/ninja-default.code.txt').trim())
+  const boot = fromDist ? await bootDistEngine({ trees: treeVersionsOf(refXml) }) : await bootNodeEngine()
   const { engine, stderr } = boot
   timings.bootMs = performance.now() - t0
   if (boot.timings) timings.unpackMs = boot.timings.unpackMs
@@ -47,7 +48,7 @@ test(`wasm engine reproduces PoB2 v0.23.1 for the reference code (${fromDist ? '
   const mismatches = compareToOracle(first, oracle, withGroups ? groupsOracle : null)
   writeFileSync(ROOT + 'parity-diff.json', JSON.stringify(mismatches, null, 2) + '\n')
 
-  await t.test('TotalDPS is 186,706', () => {
+  await t.test('TotalDPS is 203,790', () => {
     assert.equal(Math.round(first.snapshot.stats.TotalDPS), EXPECTED_TOTAL_DPS)
   })
   await t.test(`every stat matches the oracle (${Object.keys(oracle.stats).length} stats, ${Object.keys(oracle.export.PlayerStat).length} PlayerStats${withGroups ? `, ${groupsOracle.rows.length} group rows` : ''})`, () => {
@@ -87,7 +88,7 @@ test(`wasm engine reproduces PoB2 v0.23.1 for the reference code (${fromDist ? '
   const own = 'fixtures/Yykiuy.txt'
   if (existsSync(ROOT + own)) {
     const ownResult = engine.calc(await decodePobCode(read(own)))
-    await t.test('fixtures/Yykiuy.txt calculates TotalDPS 186,706', () => {
+    await t.test('fixtures/Yykiuy.txt calculates TotalDPS 203,790', () => {
       assert.equal(ownResult.error, undefined, ownResult.error)
       assert.equal(Math.round(ownResult.snapshot.stats.TotalDPS), EXPECTED_TOTAL_DPS)
     })

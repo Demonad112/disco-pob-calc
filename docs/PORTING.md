@@ -1,6 +1,6 @@
 # Porting log: PoB2 on PUC Lua 5.2 in WebAssembly
 
-Every error hit while bringing PoB2 v0.23.1 (`7d6f530`) up on this runtime, in order, and how it was fixed. The fork stays untouched: fixes live in our Lua build (`native/patches`), our host (`native/pobcalc.c`) or our shim (`lua/headless.lua`).
+Every error hit while bringing PoB2 v0.25.0 (`9a094f8`) up on this runtime, in order, and how it was fixed. The fork stays untouched: fixes live in our Lua build (`native/patches`), our host (`native/pobcalc.c`) or our shim (`lua/headless.lua`).
 
 ## Parse
 

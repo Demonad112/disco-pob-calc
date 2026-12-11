@@ -162,7 +162,7 @@ test('unedited round-trip is lossless on the Yykiuy fixture', { skip: !existsSyn
 
 test('engine: edits change calc output as expected', { skip: !engineReady && 'native engine not built', timeout: 300_000 }, async () => {
   const base = calc(xml)
-  assert.equal(Math.round(base.stats.TotalDPS), 186706)
+  assert.equal(Math.round(base.stats.TotalDPS), 203790)
 
   // 1. unedited re-encode: identical numbers
   const reencoded = calc(await decodePobCode(await encodePobCode(xml)))
