@@ -4,7 +4,7 @@ Path of Building 2's own calc engine, running fully in the browser: PoB2's Lua (
 
 **Demo:** https://demonad112.github.io/disco-pob-calc/ (paste a PoB2 code, or press *Load sample code*)
 
-Status: prototype. It reproduces PoB2 v0.23.1 exactly for the reference build: TotalDPS 186,706, and all 109 stats, 107 PlayerStats and 21 skill-group rows of the LuaJIT oracle, with 0 mismatches at 1e-9 relative tolerance. PoB2's own spec suite at the same tag (33 files, 566 tests whose expected values were written against LuaJIT) also passes on this runtime.
+Status: prototype. It reproduces PoB2 v0.25.0 exactly for the reference build: TotalDPS 203,790, and all 109 stats, 107 PlayerStats and 21 skill-group rows of the LuaJIT oracle, with 0 mismatches at 1e-9 relative tolerance. PoB2's own spec suite at the same tag (33 files, 566 tests whose expected values were written against LuaJIT) also passes on this runtime.
 
 ## Numbers
 
@@ -38,7 +38,7 @@ import { init, calc } from './pob-calc.js'   // from a copy of dist/ on the same
 
 await init({ onProgress: ({ phase, loaded, total }) => {} })  // once; ~3 s
 const r = await calc(code)                    // a PoB2 code or its decoded XML
-r.snapshot.stats.TotalDPS                     // 186706.45241768
+r.snapshot.stats.TotalDPS                     // 203789.78828433
 const all = await calc(code, { groups: true })  // + every skill group recalculated (slow)
 ```
 
@@ -72,7 +72,7 @@ The result has the same shape as `upgraded-disco-companion`'s `services/pob-engi
 
 | Piece | What |
 |---|---|
-| `vendor/pob2` | Submodule: `Demonad112/PathOfBuilding-PoE2` at `7d6f530` (tag v0.23.1). Never edited. |
+| `vendor/pob2` | Submodule: `Demonad112/PathOfBuilding-PoE2` at `9a094f8` (tag v0.25.0). Never edited. |
 | `third_party/` | Pristine Lua 5.2.4, LuaBitOp 1.0.2, luautf8 0.1.6, zlib 1.3.1. |
 | `native/patches/` | Four small Lua patches so PoB runs as on its LuaJIT (below). |
 | `native/pobcalc.c` | The host: `bit` as a global, `lua-utf8`, `pobhost` (zlib inflate/deflate, chdir, clock). Builds natively (CLI) and with emcc (`pob_boot` / `pob_eval`). |

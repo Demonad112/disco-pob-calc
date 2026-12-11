@@ -14,7 +14,7 @@ const xml = await decodePobCode(code)
 
 test('gem table records the PoB2 pin it was built from', () => {
   assert.equal(table.schema, 1)
-  assert.equal(table.source.pob2Version, '0.23.1')
+  assert.equal(table.source.pob2Version, '0.25.0')
 })
 
 test('resolveGem: one match, ambiguous, and no match', () => {

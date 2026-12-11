@@ -70,7 +70,7 @@ test('config', () => {
 const mod = (slot, text) => model.items.slots[slot].item.mods.find((m) => m.text === text)
 
 test('affix data records the PoB2 pin it was built from', () => {
-  assert.equal(model.affixData.pob2Version, '0.23.1')
+  assert.equal(model.affixData.pob2Version, '0.25.0')
   assert.equal(model.affixData.schema, 3)
 })
 

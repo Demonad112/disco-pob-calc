@@ -1,5 +1,5 @@
 -- Spec for native/patches: compound assignment (01), 5.1 gsub replacement rule (02), LuaJIT integer format (03),
--- _ENV as an ordinary name (04),
+-- _ENV as an ordinary name (04), PoB2 0.25 syntax: ?. continue lambdas (05),
 -- plus the host modules. Run: build/native/pobcalc test/lua/compound_spec.lua  (exits non-zero on failure)
 local passed, failed = 0, 0
 local function check(name, cond)
@@ -79,6 +79,37 @@ local z = pobhost.deflate(("abc"):rep(100))
 check("zlib round trip", pobhost.inflate(z) == ("abc"):rep(100))
 check("gzip round trip", pobhost.inflate(pobhost.deflate("hello", true)) == "hello")
 check("bad inflate returns nil, err", select(2, pobhost.inflate("not zlib")) ~= nil)
+
+
+-- 05 PoB2 0.25 syntax: ?. / ?[ / ?.[ safe navigation, continue, |a| -> expr lambdas
+do
+	local src = [==[
+local a = {b={c=5}}
+local n = nil
+assert(a?.b.c == 5); assert(n?.b.c == nil); assert(n?.b.c.d == nil)
+assert(a?.["b"].c == 5); assert(n?.["x"] == nil); assert(a?["b"]?.c == 5)
+local f = {g=function(self,x) return x+1 end}
+local m
+assert(f?.g(f,1)==2); assert(m?.g(m,1)==nil)
+local t = {}
+for i=1,5 do if i%2==0 then continue end t[#t+1]=i end
+assert(#t==3 and t[3]==5)
+local i=0; while i<5 do i=i+1; local x=i; if i<3 then continue end t[#t+1]=x end
+assert(#t==6)
+for _,v in ipairs({1,2}) do for _,w in ipairs({1,2}) do if w==1 then continue end t[#t+1]=v*10+w end if v==1 then continue end t[#t+1]=99 end
+assert(t[7]==12 and t[8]==22 and t[9]==99, table.concat(t,","))
+local mt = setmetatable({}, {__index = |_, k| -> k.."!"})
+assert(mt.x=="x!")
+local k = 0; repeat k=k+1; if k<3 then continue end until k>=3
+assert(k==3)
+local function r() local z = nil; return z?.q, 7 end
+local x,y = r(); assert(x==nil and y==7)
+local continue = 4; assert(continue == 4)
+]==]
+	local fn, err = loadstring(src)
+	check("05 syntax compiles: " .. tostring(err), fn ~= nil)
+	if fn then local ok, e = pcall(fn); check("05 syntax semantics: " .. tostring(e), ok) end
+end
 
 print(string.format("compound_spec: %d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end
