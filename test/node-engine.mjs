@@ -41,7 +41,8 @@ export async function bootDistEngine({ trees = null, dist = ROOT + 'dist/' } = {
   let t = performance.now()
   const install = async (file) => installPack(Module.FS, '/pob', readPack(await gunzip(readFileSync(dist + file))))
   await install(manifest.core.file)
-  for (const v of trees ?? [manifest.latestTree]) await install(manifest.trees[v].file)
+  // PoB builds its default (latest) tree at start (as pob-worker.js does), then the build's own trees.
+  for (const v of new Set([manifest.latestTree, ...(trees ?? [])])) await install(manifest.trees[v].file)
   timings.unpackMs = performance.now() - t
   return { engine: wrapEngine(Module), stderr, manifest, timings }
 }

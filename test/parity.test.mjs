@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { decodePobCode } from '../web/decode.mjs'
+import { decodePobCode, treeVersionsOf } from '../web/decode.mjs'
 import { compareToOracle } from './compare.mjs'
 import { bootDistEngine, bootNodeEngine, pinCommit, ROOT } from './node-engine.mjs'
 
@@ -21,7 +21,8 @@ const EXPECTED_TOTAL_DPS = 203790
 test(`wasm engine reproduces PoB2 v0.25.0 for the reference code (${fromDist ? 'dist packs' : 'repo files'})`, { timeout: 600_000 }, async (t) => {
   const timings = { source: fromDist ? 'dist' : 'repo' }
   let t0 = performance.now()
-  const boot = fromDist ? await bootDistEngine() : await bootNodeEngine()
+  const refXml = await decodePobCode(read('fixtures/oracle/ninja-default.code.txt').trim())
+  const boot = fromDist ? await bootDistEngine({ trees: treeVersionsOf(refXml) }) : await bootNodeEngine()
   const { engine, stderr } = boot
   timings.bootMs = performance.now() - t0
   if (boot.timings) timings.unpackMs = boot.timings.unpackMs
