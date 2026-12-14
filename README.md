@@ -4,7 +4,7 @@ Path of Building 2's own calc engine, running fully in the browser: PoB2's Lua (
 
 **Demo:** https://demonad112.github.io/disco-pob-calc/ (paste a PoB2 code, or press *Load sample code*)
 
-Status: prototype. It reproduces PoB2 v0.25.0 exactly for the reference build: TotalDPS 203,790, and all 109 stats, 107 PlayerStats and 21 skill-group rows of the LuaJIT oracle, with 0 mismatches at 1e-9 relative tolerance. PoB2's own spec suite at the same tag (59 files, 1,129 tests whose expected values were written against LuaJIT; one pairs-order known gap) also passes on this runtime.
+Status: prototype. The legacy Storm Wave reference computes 148,582 TotalDPS on the PoB2 0.26.0 LuaJIT oracle. CI checks the browser engine against the oracle and runs the upstream PoB2 specs on the native host.
 
 ## Numbers
 
@@ -38,7 +38,7 @@ import { init, calc } from './pob-calc.js'   // from a copy of dist/ on the same
 
 await init({ onProgress: ({ phase, loaded, total }) => {} })  // once; ~3 s
 const r = await calc(code)                    // a PoB2 code or its decoded XML
-r.snapshot.stats.TotalDPS                     // 203789.78828433
+r.snapshot.stats.TotalDPS                     // 148582.09665055
 const all = await calc(code, { groups: true })  // + every skill group recalculated (slow)
 ```
 
@@ -72,7 +72,7 @@ The result has the same shape as `upgraded-disco-companion`'s `services/pob-engi
 
 | Piece | What |
 |---|---|
-| `vendor/pob2` | Submodule: `Demonad112/PathOfBuilding-PoE2` at `9a094f8` (tag v0.25.0). Never edited. |
+| `vendor/pob2` | Submodule: `Demonad112/PathOfBuilding-PoE2` at `3d6df1a` (tag v0.26.0). Never edited. |
 | `third_party/` | Pristine Lua 5.2.4, LuaBitOp 1.0.2, luautf8 0.1.6, zlib 1.3.1. |
 | `native/patches/` | Four small Lua patches so PoB runs as on its LuaJIT (below). |
 | `native/pobcalc.c` | The host: `bit` as a global, `lua-utf8`, `pobhost` (zlib inflate/deflate, chdir, clock). Builds natively (CLI) and with emcc (`pob_boot` / `pob_eval`). |
@@ -117,15 +117,15 @@ CI (`.github/workflows/pages.yml`) runs all of the above on every push and PR, u
 
 ## Bump PoB2
 
-The pin is a PoB2 **release tag** commit, not the head of `dev`. Codes are written by the released app, and `dev` gives different numbers: `601768b` gives TotalDPS 203,790 on the reference code.
+The pin is a PoB2 **release tag** commit, not the head of `dev`. The release commit keeps the runtime and its oracle reproducible.
 
 1. Sync the fork on GitHub (upstream → `dev`).
 2. Find the tag's commit: `git ls-remote https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 refs/tags/vX.Y.Z`.
 3. `git -C vendor/pob2 fetch --depth 1 origin <sha> && git -C vendor/pob2 checkout <sha> && git add vendor/pob2`.
-4. Regenerate the oracle in `upgraded-disco-companion` (`npm run pob2:sync -- --commit <sha>`, `npm run pob2:oracle`). Copy `ninja-default/{code.txt,oracle.json,groups.oracle.json}` into `fixtures/oracle/` (see `fixtures/README.md`).
+4. Regenerate the oracle in `POE-2-Companion` (`npm run pob2:sync -- --commit <sha>`, `npm run pob2:oracle`). Copy `ninja-default/{code.txt,oracle.json,groups.oracle.json}` into `fixtures/oracle/` (see `fixtures/README.md`).
 5. `native/build.sh all && node --test test/parity.test.mjs && node scripts/pack.mjs`. A new Lua construct shows up as a compile-check failure in `pack.mjs`, and a new runtime gap as a parity diff (`parity-diff.json`).
 6. Regenerate the extracted data: `npm run extract` (reads `vendor/pob2`, writes `web/data/affixes.json`, `web/data/gems.json` and `web/data/tree-nodes.json`) and commit the results. `node --test test/data-fresh.test.mjs` fails if any extracted file's `source.pob2Commit` doesn't match the new pin.
-7. Merge, then tag `vX.Y.Z-1` on `main`. Put the new tag and the release's sha256 in `upgraded-disco-companion`'s `apps/web/pob-calc.lock.json` (`node apps/web/scripts/fetch-pob-calc.mjs --update <tag>`) in the same PR as its `vendor/pob2` bump.
+7. Merge, then tag `vX.Y.Z-1` on `main`. Put the new tag and the release's sha256 in `POE-2-Companion`'s `apps/web/pob-calc.lock.json` (`node apps/web/scripts/fetch-pob-calc.mjs --update <tag>`) in the same PR as its `vendor/pob2` bump.
 
 ## Affix tiers
 
@@ -139,7 +139,7 @@ Gem ids resolve the same way: `web/gem-data.mjs`'s `resolveGem(gemTable, name)` 
 
 ## Known gaps
 
-- **Exactness is proven for one full build, plus PoB2's spec suite.** The reference code matches the oracle exactly, and PoB2's own spec suite (59 files, 1,129 tests at v0.25.0: targeted calc, item, tree and import scenarios) passes, with one documented known gap (`ConfigModBrowser` keeps the first mod line seen in `pairs` order; the spec expects LuaJIT's order, no calc impact; listed in `lua/spec_runner.lua`). They run natively in CI; the wasm build uses the same C and Lua, and the parity tests check that it matches native. Other builds could still hit PUC-vs-LuaJIT differences: `pairs` order, `#` on tables with holes, `table.sort` raising "invalid order function" on an inconsistent comparator. Each one found becomes a documented patch.
+- **Exactness is proven for one full build, plus PoB2's spec suite.** The reference code matches the oracle exactly, and CI runs PoB2’s own targeted calc, item, tree and import scenarios, with a documented known gap (`ConfigModBrowser` keeps the first mod line seen in `pairs` order; the spec expects LuaJIT's order, no calc impact; listed in `lua/spec_runner.lua`). They run natively in CI; the wasm build uses the same C and Lua, and the parity tests check that it matches native. Other builds could still hit PUC-vs-LuaJIT differences: `pairs` order, `#` on tables with holes, `table.sort` raising "invalid order function" on an inconsistent comparator. Each one found becomes a documented patch.
 - **Memory.** ~370 MB of wasm memory after a calc, ~530 MB with all groups. Desktop browsers are fine. Mobile has been tested and works; very low-memory phones may still run out.
 - **Speed.** About 1.1–1.3× native PUC Lua and slower than LuaJIT (there's no JIT in wasm). Groups take ~20 s, so they're opt-in.
 - **Not included:** tree art and the PoB UI; network features (`lcurl` stays stubbed, so no account/trade/poe.ninja import); timeless-jewel lookup tables that PoB downloads at runtime. The first-run update check and `Settings.xml` are absent by design.

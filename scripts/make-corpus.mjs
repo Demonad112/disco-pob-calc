@@ -1,8 +1,8 @@
-// Builds fixtures/corpus/ from the real PoB2 codes in the repo (fixtures/oracle/ninja-default; fixtures/corpus/monk-configured, monk-unconfigured).
+// Builds fixtures/corpus/ from real PoB2 codes and synthetic edits of the legacy ninja-default export.
 //   node scripts/make-corpus.mjs        (needs build/native/pobcalc and vendor/pob2: scripts/checkout-pob2.sh, npm run build:native)
 //
-// - `ninja-default` is REAL: its oracle is the PlayerStat block that PoB wrote into the export.
-// - Every other fixture is SYNTHETIC: the ninja-default XML edited by the functions below (Config stripped, tree node
+// - Real fixtures carry PlayerStat blocks written by upstream PoB2 on LuaJIT.
+// - Synthetic fixtures are the ninja-default XML edited by the functions below (Config stripped, tree node
 //   removed, skill group added, item line added). Their oracle is the native engine's own PlayerStat for the edited
 //   XML, so those fixtures are regression fixtures, not independent truth. The test and manifest say so.
 // Each fixture is written as <id>.code.txt (a normal PoB2 code, pasteable in the demo) and <id>.oracle.json.
@@ -55,10 +55,10 @@ const CONTAGION = { gem: 'SkillGemContagion', name: 'Contagion', skill: 'Contagi
 // Power Charge generator facts about ninja-default: node 65204 (+2 max Power Charges) takes the maximum from 5 to the
 // base 3; Profane Ritual (group 11) is the only skill that generates charges.
 export const FIXTURES = [
-  { id: 'bloodmage-comet', synthetic: false, src: 'bloodmage-comet', srcDir: 'fixtures/corpus/', archetypes: ['spell', 'meta-skill', 'es-evasion', 'ailments'], note: 'a real export of a level 91 Witch / Blood Mage re-exported from PoB2 desktop after importing a poe.ninja code, then re-saved through v0.25.0 headless LuaJIT so PlayerStat is v0.25.0's (Comet supported by Cast on Critical as main skill, Config partly set): TotalDPS 101,398, FullDPS 0 (the main group is excluded from Full DPS)', edit: (x) => x },
-  { id: 'monk-configured', synthetic: false, src: 'monk-configured', srcDir: 'fixtures/corpus/', archetypes: ['spell', 'charges-with-generator', 'es-evasion', 'ailments'], note: 'a real app export of the same Monk with the Config set (Storm Wave main skill, PoB Community Fork 0.23.1, re-saved through v0.25.0 headless LuaJIT): TotalDPS 458,380, Full DPS 1,599,124', edit: (x) => x },
-  { id: 'monk-unconfigured', synthetic: false, src: 'monk-unconfigured', archetypes: ['spell', 'charges-with-generator', 'es-evasion', 'ailments'], note: 'a real app export of the ninja-default Monk with an empty Config tab (PoB wrote its PlayerStat block): the auto-config reference', edit: (x) => x },
-  { id: 'ninja-default', synthetic: false, archetypes: ['spell', 'charges-with-generator', 'es-evasion'], note: 'the real export; Config as the player set it', edit: (x) => x },
+  { id: 'bloodmage-comet', synthetic: false, archetypes: ['spell', 'meta-skill', 'es-evasion', 'ailments'], note: 'a real level 91 Blood Mage export, with Comet supported by Cast on Critical and Config partly set', edit: (x) => x },
+  { id: 'monk-configured', synthetic: false, archetypes: ['spell', 'charges-with-generator', 'es-evasion', 'ailments'], note: 'a real export of the Monk with the Config set and Storm Wave selected', edit: (x) => x },
+  { id: 'monk-unconfigured', synthetic: false, archetypes: ['spell', 'charges-with-generator', 'es-evasion', 'ailments'], note: 'a real export of the Monk with an empty Config tab', edit: (x) => x },
+  { id: 'ninja-default', synthetic: false, archetypes: ['spell', 'charges-with-generator', 'es-evasion'], note: 'the real export with its original Config', edit: (x) => x },
   { id: 'bare-spell', synthetic: true, archetypes: ['spell', 'charges-with-generator', 'es-evasion'], note: 'ninja-default with an empty Config tab (main skill Storm Wave)', edit: bare },
   { id: 'attack', synthetic: true, archetypes: ['attack', 'charges-with-generator'], note: 'empty Config, main skill switched to Quarterstaff Strike', edit: pipe(bare, mainGroup(1)) },
   { id: 'charges-base-max-skill-generator', synthetic: true, archetypes: ['charges-with-generator'], note: 'empty Config, node 65204 removed so max Power Charges is the base 3; Profane Ritual still generates them', edit: pipe(bare, dropNode(65204)) },
@@ -98,14 +98,15 @@ const xmlStats = (xml, tag) =>
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const manifest = []
   for (const fx of FIXTURES) {
-    const xml = fx.edit(fx.src ? await decodePobCode(readFileSync(ROOT + `${fx.srcDir ?? 'fixtures/oracle/'}${fx.src}.code.txt`, 'utf8')) : refXml)
+    const source = fx.synthetic ? refXml : await decodePobCode(readFileSync(OUT + `${fx.id}.code.txt`, 'utf8'))
+    const xml = fx.edit(source)
     const res = recompute(xml, fx.id)
     const ps = fx.synthetic ? res.snapshot.export.PlayerStat : xmlStats(xml, 'PlayerStat')
     const ms = fx.synthetic ? res.snapshot.export.MinionStat : xmlStats(xml, 'MinionStat')
     writeFileSync(OUT + `${fx.id}.code.txt`, toCode(xml) + '\n')
     writeFileSync(
       OUT + `${fx.id}.oracle.json`,
-      JSON.stringify({ id: fx.id, synthetic: fx.synthetic, oracleSource: fx.synthetic ? 'native engine recompute of the edited XML (regression only)' : "the XML's own PlayerStat block (PoB desktop)", PlayerStat: ps, MinionStat: ms }, null, 2) + '\n',
+      JSON.stringify({ id: fx.id, synthetic: fx.synthetic, oracleSource: fx.synthetic ? 'native engine recompute of the edited XML (regression only)' : "the XML's own PlayerStat block (upstream PoB2 on LuaJIT)", PlayerStat: ps, MinionStat: ms }, null, 2) + '\n',
     )
     manifest.push({ id: fx.id, synthetic: fx.synthetic, archetypes: fx.archetypes, note: fx.note, mainSkill: (res.mainSkill ?? res.snapshot.mainSkill)?.skill ?? null, TotalDPS: ps.TotalDPS, positive: fx.positive ?? ['PlayerStat.TotalDPS'] })
     console.log(fx.id.padEnd(36), fx.synthetic ? 'synthetic' : 'REAL     ', String((res.mainSkill ?? res.snapshot.mainSkill)?.skill).padEnd(24), Math.round(ps.TotalDPS))
