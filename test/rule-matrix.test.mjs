@@ -37,17 +37,17 @@ const RULES = {
   },
   'bare-spell': { why: 'max Power Charges 5 (base 3): applied', applied: ['usePowerCharges'] },
   'monk-unconfigured': {
-    why: 'real app export, empty Config: 57% Shock/hit with 11 s duration and 28% Daze are ~100% uptime (applied); 8.5% non-crit and 0.46% Freeze buildup are not (suggested); Combo is the 8 Mantra of Destruction requires; HaveEnergyShield moves nothing (inert)',
+    why: 'empty Config: Shock and Daze have high uptime, Freeze is suggested, and Mantra of Destruction needs 8 Combo',
     applied: ['usePowerCharges', 'multiplierRage', 'multiplierCombo', 'conditionCritRecently', 'conditionEnemyShocked', 'conditionShockedEnemyRecently', 'conditionEnemyDazed'],
     notApplied: ['conditionNonCritRecently', 'conditionHaveEnergyShield', 'conditionFrozenEnemyRecently', 'conditionEnemyFrozen', 'conditionEnemyIgnited'],
-    suggested: ['conditionNonCritRecently', 'conditionFrozenEnemyRecently'],
+    suggested: ['conditionFrozenEnemyRecently'],
     inert: ['conditionHaveEnergyShield'],
     values: { multiplierCombo: 8 },
     // Defensive: being hit recently has a consumer (Tier 2, judged on TotalEHP); the Savage Hit / Hit by <element>
     // options PoB only shows because they imply it are not separate candidates, and Low Life is no candidate with
     // nothing reserving Life.
     defensive: ['conditionBeenHitRecently'],
-    absent: ['conditionBeenSavageHitRecently', 'conditionHitByFireDamageRecently', 'conditionHitByColdDamageRecently', 'conditionHitByLightningDamageRecently', 'conditionLowLife', 'conditionStunnedRecently'],
+    absent: ['conditionNonCritRecently', 'conditionBeenSavageHitRecently', 'conditionHitByFireDamageRecently', 'conditionHitByColdDamageRecently', 'conditionHitByLightningDamageRecently', 'conditionLowLife', 'conditionStunnedRecently'],
   },
   'monk-configured': {
     why: 'real app export with the Config fully set: every key it sets is never overridden (Power Charges, Combo 20, Rage, crit / non-crit, Shock, Daze, Chill, Frozen recently, ES); Profane Ritual is the only thing applied (Profane Ground, not set by the export); Freeze (32 s to fill) is only suggested; Ignite is 100% uptime at 71.4% chance/hit under v0.25.0 (31% on v0.23.1), so it is applied-inert (moves no stat), not suggested',
@@ -56,10 +56,10 @@ const RULES = {
     suggested: ['conditionEnemyFrozen'],
   },
   'bloodmage-comet': {
-    why: 'real export (Comet via Cast on Critical) with the Config mostly set: crit, Chill, Ignite and Bleed are set by the export and never overridden; nothing is applied; Armour Break is in the build but moves nothing (inert); "crit in the past 8s" is only suggested (Tier 2)',
+    why: 'Comet with Cast on Critical: the explicit Config is preserved and only "crit in the past 8s" is suggested',
     notApplied: ['conditionCritRecently', 'conditionEnemyChilled', 'conditionEnemyIgnited', 'conditionEnemyBleeding', 'conditionEnemyArmourBroken'],
     suggested: ['conditionCritInPast8Sec'],
-    inert: ['conditionEnemyArmourBroken'],
+    absent: ['conditionEnemyArmourBroken'],
   },
   'defensive-consumers': {
     why: 'consumers of being hit, Low Life, Low ES and Stunned recently, with no Life reservation or mechanic keeping you there: only being hit is suggested (Tier 2, on TotalEHP)',

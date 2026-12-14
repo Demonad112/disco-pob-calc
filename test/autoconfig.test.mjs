@@ -51,14 +51,14 @@ const NEVER = ['buffOnslaught', 'conditionShockEffect']
 
 // The bare build without "Overflowing Power" (+2 to Maximum Power Charges, node 65204): the Power Charge consumers
 // stay (Critical Damage when consuming a Power Charge) and the maximum drops to the base 3 every character has. The
-// only generator left is the socketed Profane Ritual ("the Corpse is consumed and you gain a Power Charge").
+// socketed Profane Ritual still generates charges. Ailith’s Chimes can generate them from Combo in PoB2 0.26.
 const baseMaxXml = bareXml.replace(/(<Spec [^>]*nodes=")([^"]*)"/, (_, pre, nodes) => {
   const kept = nodes.split(',').filter((id) => id !== '65204')
   assert.equal(kept.length, nodes.split(',').length - 1, 'fixture allocates node 65204')
   return `${pre}${kept.join(',')}"`
 })
-// ...and with Profane Ritual disabled too: a consumer with nothing that generates the charges.
-const noGenXml = baseMaxXml.replace(/(<Gem [^>]*)enabled="true"([^>]*nameSpec="Profane Ritual")/, '$1enabled="false"$2')
+// Disable both remaining sources for the consumer-only case.
+const noGenXml = baseMaxXml.replace(/(<Gem [^>]*)enabled="true"([^>]*nameSpec="(?:Profane Ritual|Ailith&apos;s Chimes)")/g, '$1enabled="false"$2')
 assert.notEqual(noGenXml, baseMaxXml)
 
 test('off by default: no autoConfig in the result and numbers unchanged', { skip, timeout: 300_000 }, () => {

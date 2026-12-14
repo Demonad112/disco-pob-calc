@@ -110,7 +110,7 @@
     "archetypes": [
       "charges-without-generator"
     ],
-    "note": "as above and Profane Ritual disabled: consumers remain, nothing generates charges",
+    "note": "Profane Ritual and Ailith’s Chimes disabled: consumers remain, nothing generates charges",
     "mainSkill": "Storm Wave",
     "TotalDPS": 91011.437553703,
     "positive": [

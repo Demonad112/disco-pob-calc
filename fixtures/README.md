@@ -5,6 +5,7 @@
 | `oracle/ninja-default.code.txt` | The reference PoB2 code (poe.ninja default config). | `Demonad112/POE-2-Companion` `packages/core/test/reference/ninja-default/code.txt` |
 | `oracle/ninja-default.oracle.json` | What headless PoB2 v0.26.0 (`3d6df1a`, LuaJIT) computes for it: 123 stats, TotalDPS 148582.09665055. | same folder, `oracle.json` (written by the companion's `npm run pob2:oracle`) |
 | `oracle/ninja-default.groups.oracle.json` | One row per skill group / active skill (18 groups, 21 rows). | same folder, `groups.oracle.json` |
+| `oracle/pob2-1-0.*` | The owner's 1.0 Shadow export, its LuaJIT snapshot and 17 skill-group rows at PoB2 0.26.0. | `Demonad112/POE-2-Companion` `packages/core/test/reference/pob2-1-0/` |
 | `Yykiuy.txt` | The owner's code. When present, `test/parity.test.mjs` requires the reference TotalDPS for it too. | the owner |
 
 The oracle files are copied byte for byte and never edited by hand. After a PoB bump, regenerate them in the companion and copy them again (see the README).

@@ -98,6 +98,17 @@ test(`wasm engine reproduces PoB2 v${oracle.pobVersion} for the reference code (
     assert.match(engine.calc('<nope/>').error, /not a PoB2 export XML/)
   })
 
+  await t.test('the PoE2 1.0 Shadow export matches the LuaJIT oracle', async () => {
+    const currentXml = await decodePobCode(read('fixtures/oracle/pob2-1-0.code.txt'))
+    const currentOracle = JSON.parse(read('fixtures/oracle/pob2-1-0.oracle.json'))
+    const currentGroups = JSON.parse(read('fixtures/oracle/pob2-1-0.groups.oracle.json'))
+    const current = engine.calc(currentXml, { groups: withGroups })
+    assert.equal(current.error, undefined, current.error)
+    assert.equal(current.snapshot.pinCommit, currentOracle.pinCommit)
+    if (withGroups) assert.equal(current.groups?.rows.length, currentGroups.rows.length)
+    assert.deepEqual(compareToOracle(current, currentOracle, withGroups ? currentGroups : null), [])
+  })
+
   writeFileSync(ROOT + 'parity-timings.json', JSON.stringify(timings, null, 2) + '\n')
   console.log(JSON.stringify(timings))
 })
