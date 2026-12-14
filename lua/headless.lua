@@ -103,6 +103,7 @@ function M.init(opts)
 	if not ok then
 		error("PoB failed to start: " .. tostring(startErr))
 	end
+	launch = __mainObject__ or launch
 	if launch and launch.promptMsg then
 		error("PoB failed to start: " .. M.strip(tostring(launch.promptMsg)))
 	end
