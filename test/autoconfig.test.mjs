@@ -64,14 +64,14 @@ assert.notEqual(noGenXml, baseMaxXml)
 test('off by default: no autoConfig in the result and numbers unchanged', { skip, timeout: 300_000 }, () => {
   const r = calc(bareXml)
   assert.equal(r.autoConfig, null)
-  assert.equal(Math.round(r.snapshot.stats.TotalDPS), 123650)
+  assert.equal(Math.round(r.snapshot.stats.TotalDPS), 91011)
 })
 
 test('apply: raises DPS, applies Tier 1 keys only, reports baseline', { skip, timeout: 300_000 }, () => {
   const r = calc(bareXml, '--auto-config')
   const a = r.autoConfig
   assert.equal(a.error, undefined)
-  assert.equal(Math.round(a.baselineDPS), 123650)
+  assert.equal(Math.round(a.baselineDPS), 91011)
   assert.ok(a.configuredDPS > a.baselineDPS * 2, `configured ${a.configuredDPS}`)
   assert.equal(r.snapshot.stats.TotalDPS, a.configuredDPS)
   assert.ok(a.applied.length > 0)

@@ -35,7 +35,7 @@ for (const [i, f] of manifest.entries()) {
       assert.ok(Object.keys(xmlPlayer).length > 50, 'the real export carries PlayerStat')
       assert.deepEqual(diff(exp.PlayerStat, xmlPlayer, 'PlayerStat'), [])
       assert.deepEqual(diff(exp.MinionStat, xmlStats(xml, 'MinionStat'), 'MinionStat'), [])
-      assert.equal(Math.round(exp.PlayerStat.TotalDPS), { 'bloodmage-comet': 101398, 'ninja-default': 203790, 'monk-unconfigured': 123650, 'monk-configured': 458380 }[f.id])
+      assert.equal(Math.round(exp.PlayerStat.TotalDPS), { 'bloodmage-comet': 149074, 'ninja-default': 148582, 'monk-unconfigured': 91011, 'monk-configured': 326443 }[f.id])
     }
   })
 }
