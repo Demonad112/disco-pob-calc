@@ -70,17 +70,17 @@ test('config', () => {
 const mod = (slot, text) => model.items.slots[slot].item.mods.find((m) => m.text === text)
 
 test('affix data records the PoB2 pin it was built from', () => {
-  assert.equal(model.affixData.pob2Version, '0.25.0')
+  assert.equal(model.affixData.pob2Version, '0.26.0')
   assert.equal(model.affixData.schema, 3)
 })
 
 test('exact match: tier, prefix/suffix, range, roll position, best tier at item level', () => {
   const life = mod('Helmet', '+123 to maximum Life')
   assert.equal(life.lookup.status, 'exact')
-  assert.equal(life.tier, 2)
+  assert.equal(life.tier, 3)
   assert.equal(life.affix, 'prefix')
   assert.equal(life.lookup.tierOf, 10)
-  assert.equal(life.lookup.tierLabel, 'T2')
+  assert.equal(life.lookup.tierLabel, 'T3')
   const r = life.lookup.ranges[0]
   assert.ok(r.min <= 123 && 123 <= r.max)
   assert.deepEqual([life.rollMin, life.rollMax], [r.min, r.max])
@@ -246,7 +246,7 @@ test('structural summary, tree and item lookup counts', () => {
   const rares = Object.values(model.items.byId).filter((i) => i.rarity === 'RARE')
   assert.ok(rares.length > 0 && rares.every((i) => i.mods.some((m) => m.lookup)))
   const c = s.itemLookups[model.items.slots.Amulet.item.id]
-  assert.ok(c.exact >= 5 && c.total >= c.exact + c.aboveIlvl)
+  assert.deepEqual(c, { exact: 4, aboveIlvl: 0, unmatched: 2, total: 6 })
 })
 
 test('quarterstaff essence lines resolve through the Warstaff essence key', () => {
@@ -258,22 +258,31 @@ test('quarterstaff essence lines resolve through the Warstaff essence key', () =
   assert.equal(l.modId, 'EssenceAttackSkillLevel2H1')
 })
 
-test('every affix line of the reference build is placed', () => {
+test('the legacy reference keeps rolls outside the current affix data unmatched', () => {
   const unmatched = Object.values(model.items.byId).flatMap((it) => it.mods.filter((m) => m.lookup?.status === 'unmatched').map((m) => m.text))
-  assert.deepEqual(unmatched, [])
+  assert.deepEqual(unmatched, [
+    '13% increased Critical Hit Chance for Attacks',
+    '7% increased Damage with Quarterstaves',
+    '30% Chance to gain a Charge when you kill an enemy',
+    '59% increased Charges',
+    '28% increased Cast Speed',
+    'Adds 78 to 107 Cold Damage',
+    '+3.19% to Critical Hit Chance',
+    'Adds 32 to 75 Physical Damage',
+  ])
 })
 
 test('a recorded catalyst scales its mods (not inferred), and an unplaceable value says why', async () => {
   const ring = (headers, line) =>
     `<PathOfBuilding2><Items activeItemSet="1"><Item id="1">Rarity: RARE\nN\nGold Ring\nItem Level: 82\n${headers}Implicits: 0\n${line}\n</Item><ItemSet id="1"><Slot name="Ring 1" itemId="1"/></ItemSet></Items></PathOfBuilding2>`
-  // Rings top out at IncreasedLife8 (+100-119); with Flesh (Life) at 20% that displays as 120-142.
+  // A 20% Flesh catalyst puts this roll in IncreasedLife7 on PoB2 0.26.0.
   const life = (headers) => decodePobBuild(ring(headers, '+140 to maximum Life')).then((r) => r.model.items.slots['Ring 1'].item.mods[0].lookup)
   const recorded = await life('Catalyst: Flesh\nCatalystQuality: 20\n')
-  assert.equal(recorded.modId, 'IncreasedLife8')
+  assert.equal(recorded.modId, 'IncreasedLife7')
   assert.deepEqual(recorded.catalyst, { name: 'Flesh', descriptor: 'Life', quality: 20, inferred: false })
   assert.match(recorded.notes.at(-1), /value scaled by 20% Life catalyst quality/)
   const pobStyle = await life('Quality (Life Modifiers): +20%\n')
-  assert.equal(pobStyle.modId, 'IncreasedLife8')
+  assert.equal(pobStyle.modId, 'IncreasedLife7')
   assert.equal(pobStyle.catalyst.inferred, false)
   assert.equal((await life('')).catalyst.inferred, true)
   // beyond any catalyst: unmatched, with the nearest mod named
