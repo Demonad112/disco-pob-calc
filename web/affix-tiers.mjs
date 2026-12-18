@@ -44,7 +44,7 @@ function itemValues(text) {
   return { template, vals }
 }
 
-const SRC_BY_TYPE = { Jewel: 'jewel', Flask: 'flask', Charm: 'charm' }
+const SRC_BY_TYPE = { Jewel: 'jewel', Flask: 'flask', Charm: 'charm', "Prospero's Coin": 'coin' }
 const srcOfBaseType = (type) => SRC_BY_TYPE[type] ?? 'item'
 const near = (a, b) => Math.abs(a - b) < EPS
 
@@ -73,12 +73,21 @@ function spawnWeight(table, mod, tags) {
   return 0
 }
 
-// Magic items are named "<prefix> <base> <suffix>": fall back to the longest base name contained in the item name.
+// Magic items are named "<prefix> <base> <suffix>": fall back to the longest base name contained in the item name,
+// then to pre-1.0 renamed base aliases (RenamedBases_1_0.lua) so older exports still match their current base.
 function resolveBase(idx, name) {
-  const { bases } = idx.table
+  const { bases, renamedBases } = idx.table
   if (bases[name]) return name
+  if (renamedBases?.[name] && bases[renamedBases[name]]) return renamedBases[name]
   idx.baseNames ??= Object.keys(bases).sort((a, b) => b.length - a.length)
-  return idx.baseNames.find((b) => name.includes(b)) ?? null
+  const direct = idx.baseNames.find((b) => name.includes(b))
+  if (direct) return direct
+  if (renamedBases) {
+    idx.renamedBaseNames ??= Object.keys(renamedBases).sort((a, b) => b.length - a.length)
+    const old = idx.renamedBaseNames.find((b) => name.includes(b))
+    if (old && bases[renamedBases[old]]) return renamedBases[old]
+  }
+  return null
 }
 
 // group -> mods that can spawn on this base, best first. Cached per base.

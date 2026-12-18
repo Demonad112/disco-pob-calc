@@ -218,7 +218,7 @@ test('leave-one-out keeps an applied input that moves TotalEHP even when DPS doe
 })
 
 test('defensive: being hit is suggested on its EHP delta; Low Life / Low ES / Stunned without a mechanic never are', { skip, timeout: 600_000 }, () => {
-  let xml = beltLine(bareXml, "50% increased Armour if you've been Hit Recently")
+  let xml = beltLine(bareXml, "+3000 to Armour if you've been Hit Recently")
   xml = beltLine(xml, '+15% to all Elemental Resistances while on Low Life')
   xml = beltLine(xml, '30% increased Evasion Rating while on Low Energy Shield')
   xml = beltLine(xml, "+15% to all Elemental Resistances if you've been Stunned Recently")

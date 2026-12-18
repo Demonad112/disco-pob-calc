@@ -1,5 +1,5 @@
 -- Spec for native/patches: compound assignment (01), 5.1 gsub replacement rule (02), LuaJIT integer format (03),
--- _ENV as an ordinary name (04), PoB2 0.25 syntax: ?. continue lambdas (05),
+-- _ENV as an ordinary name (04), PoB2 0.25/0.26+ syntax: ?. ?.: ?: ?.() continue lambdas (05),
 -- plus the host modules. Run: build/native/pobcalc test/lua/compound_spec.lua  (exits non-zero on failure)
 local passed, failed = 0, 0
 local function check(name, cond)
@@ -81,7 +81,7 @@ check("gzip round trip", pobhost.inflate(pobhost.deflate("hello", true)) == "hel
 check("bad inflate returns nil, err", select(2, pobhost.inflate("not zlib")) ~= nil)
 
 
--- 05 PoB2 0.25 syntax: ?. / ?[ / ?.[ safe navigation, continue, |a| -> expr lambdas
+-- 05 PoB2 0.25/0.26+ syntax: ?. / ?[ / ?.[ / ?.: / ?: / ?.() safe navigation, continue, |a| -> expr lambdas
 do
 	local src = [==[
 local a = {b={c=5}}
@@ -91,6 +91,18 @@ assert(a?.["b"].c == 5); assert(n?.["x"] == nil); assert(a?["b"]?.c == 5)
 local f = {g=function(self,x) return x+1 end}
 local m
 assert(f?.g(f,1)==2); assert(m?.g(m,1)==nil)
+local s = "Hello World"
+local ns = nil
+assert(s?.:lower() == "hello world"); assert(ns?.:lower() == nil)
+assert((s:match("^(%w+)"))?.:lower() == "hello")
+assert((ns and s:match("^(%w+)"))?.:lower() == nil)
+assert(s?:lower() == "hello world"); assert(ns?:lower() == nil)
+assert(f?.:g(41) == 42); assert(m?.:g(41) == nil)
+local fn_ok = function(x) return x * 3 end
+local fn_nil = nil
+assert(fn_ok?.(7) == 21); assert(fn_nil?.(7) == nil)
+local function rm() local z = nil; return z?.:lower(), 9 end
+local mx, my = rm(); assert(mx == nil and my == 9)
 local t = {}
 for i=1,5 do if i%2==0 then continue end t[#t+1]=i end
 assert(#t==3 and t[3]==5)
