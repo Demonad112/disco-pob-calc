@@ -3,17 +3,19 @@
 //
 //   node scripts/extract-affixes.mjs [pob2Dir=vendor/pob2] [out=web/data/affixes.json]
 //
-// Reads PoB2's generated data: src/Data/{ModItem,ModJewel,ModFlask,ModCharm}.lua (every craftable affix with its
-// roll ranges, level, group, prefix/suffix and spawn weights) and src/Data/Bases/*.lua (base name -> type + tags).
+// Reads PoB2's generated data: src/Data/{ModItem,ModJewel,ModFlask,ModCharm}.lua (plus optional 1.0+ tables like
+// ModAssassinCoin.lua and RenamedBases_1_0.lua when present) and src/Data/Bases/*.lua (base name -> type + tags).
 // Nothing is scraped; re-run it when the vendor/pob2 pin moves. Output is one mod per line so diffs stay readable.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { modTemplate } from '../web/affix-tiers.mjs'
 
 export const SCHEMA = 3
 const SOURCES = { item: 'ModItem', jewel: 'ModJewel', flask: 'ModFlask', charm: 'ModCharm' }
+// PoE2 1.0+ mod tables that only exist on newer vendor/pob2 pins (loaded when present).
+const OPTIONAL_SOURCES = { coin: 'ModAssassinCoin' }
 // Desecrated mods (PoE2's Ritual/boss-god mechanic) live in ModVeiled.lua, PoB2's data.itemMods.Desecrated table.
 // Filter per F2: only the four tags that mark a mod as a desecrated roll, and only mods that can actually spawn
 // (PoB keeps some with every weight 0, e.g. ones superseded by newer content).
@@ -161,6 +163,21 @@ function loadBases(dataDir) {
   return bases
 }
 
+// Pre-1.0 base names that PoE2 1.0 renamed (same base id, new display name), used by affix-tiers.mjs so older
+// exports still resolve to their current base entry without overwriting reused names.
+function loadRenamedBases(dataDir, bases) {
+  const file = join(dataDir, 'RenamedBases_1_0.lua')
+  if (!existsSync(file)) return {}
+  const out = {}
+  for (const line of readFileSync(file, 'utf8').split('\n')) {
+    const m = /^\t\["([^"]+)"\] = "([^"]+)",?\s*$/.exec(line)
+    if (!m) continue
+    const [, oldName, newName] = m
+    if (bases[newName] && !bases[oldName]) out[oldName] = newName
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)))
+}
+
 // ModVeiled.lua (desecrated), ModCorrupted.lua (corruption implicits) and ModItemExclusive.lua (unique-only) share
 // ModItem's per-mod shape but live in their own file with no SOURCES prefix lookup.
 function loadExtra(dataDir, file) {
@@ -197,6 +214,7 @@ export function buildAffixTable(pob2Dir) {
   for (const [name, b] of Object.entries(loadBases(dataDir)).sort(([a], [b2]) => (a < b2 ? -1 : 1))) {
     bases[name] = b.essenceType ? [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff, b.essenceType] : [b.type, intern(b.tags, tagSets, tagSetIdx), b.buff]
   }
+  const renamedBases = loadRenamedBases(dataDir, bases)
 
   const lines = (text) => {
     const { template, slots } = modTemplate(text)
@@ -204,7 +222,11 @@ export function buildAffixTable(pob2Dir) {
   }
   const tagIntern = (arr) => intern(arr, tagSets, tagSetIdx)
   const mods = []
-  for (const [src, file] of Object.entries(SOURCES)) {
+  const allSources = { ...SOURCES }
+  for (const [src, file] of Object.entries(OPTIONAL_SOURCES)) {
+    if (existsSync(join(dataDir, `${file}.lua`))) allSources[src] = file
+  }
+  for (const [src, file] of Object.entries(allSources)) {
     for (const { id, lines: ls, t } of loadMods(dataDir, file)) {
       if (t.type !== 'Prefix' && t.type !== 'Suffix') continue
       mods.push({
@@ -247,7 +269,11 @@ export function buildAffixTable(pob2Dir) {
     version = /Version number="([^"]+)"/.exec(readFileSync(join(pob2Dir, 'manifest.xml'), 'utf8'))?.[1] ?? null
   } catch {}
   mods.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : a.s < b.s ? -1 : 1))
-  return { schema: SCHEMA, source: { pob2Commit: commit, pob2Version: version }, tagSets, weights, bases, mods, essences }
+  const out = { schema: SCHEMA, source: { pob2Commit: commit, pob2Version: version }, tagSets, weights, bases }
+  if (Object.keys(renamedBases).length) out.renamedBases = renamedBases
+  out.mods = mods
+  out.essences = essences
+  return out
 }
 
 export function serializeAffixTable(t) {
@@ -256,9 +282,14 @@ export function serializeAffixTable(t) {
     `"tagSets":${JSON.stringify(t.tagSets)},`,
     `"weights":${JSON.stringify(t.weights)},`,
     `"bases":{\n${Object.entries(t.bases).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n')}\n},`,
+  ]
+  if (t.renamedBases && Object.keys(t.renamedBases).length) {
+    lines.push(`"renamedBases":${JSON.stringify(t.renamedBases)},`)
+  }
+  lines.push(
     `"mods":[\n${t.mods.map((m) => JSON.stringify(m)).join(',\n')}\n],`,
     `"essences":{\n${Object.entries(t.essences).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n')}\n}}`,
-  ]
+  )
   return lines.join('\n') + '\n'
 }
 

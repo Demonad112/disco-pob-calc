@@ -52,11 +52,11 @@ diff -ru a/src/lparser.c b/src/lparser.c
    primaryexp(ls, v);
    for (;;) {
      switch (ls->t.token) {
-+      case '?': {  /* disco-pob-calc: safe navigation  a?.b  a?.[k]  a?[k]  (nil short-circuits the chain) */
++      case '?': {  /* disco-pob-calc: safe navigation  a?.b  a?.[k]  a?[k]  a?.:m()  a?:m()  a?.()  (nil short-circuits the chain) */
 +        expdesc nilv;
 +        int rk;
 +        luaX_lookahead(ls);
-+        if (ls->lookahead.token != '.' && ls->lookahead.token != '[')
++        if (ls->lookahead.token != '.' && ls->lookahead.token != '[' && ls->lookahead.token != ':')
 +          goto done;
 +        luaX_next(ls);  /* skip '?' */
 +        luaK_exp2nextreg(fs, v);  /* value in a fresh register R */
@@ -64,9 +64,9 @@ diff -ru a/src/lparser.c b/src/lparser.c
 +        rk = luaK_exp2RK(fs, &nilv);
 +        luaK_codeABC(fs, OP_EQ, 1, v->u.info, rk);  /* R == nil -> take the jump */
 +        luaK_concat(fs, &nilj, luaK_jump(fs));
-+        if (ls->t.token == '.') {  /* `?.[`: drop the dot */
++        if (ls->t.token == '.') {  /* `?.[`, `?.:`, `?.(`: drop the dot */
 +          luaX_lookahead(ls);
-+          if (ls->lookahead.token == '[') luaX_next(ls);
++          if (ls->lookahead.token == '[' || ls->lookahead.token == ':' || ls->lookahead.token == '(') luaX_next(ls);
 +        }
 +        break;
 +      }
