@@ -40,9 +40,10 @@ test('demo page calculates the reference code in Chromium', { timeout: 600_000 }
     const first = await page.evaluate(() => window.__pobLast)
     timings.firstCalc = { wallMs: first.wallMs, ...first.result.timings, wasmHeapBytes: first.result.wasmHeapBytes }
 
-    await t.test('TotalDPS 203,790 on the page', async () => {
-      assert.equal(Math.round(first.result.snapshot.stats.TotalDPS), 203790)
-      assert.equal(await page.textContent('#total-dps'), '203,790')
+    await t.test('the page displays the reference TotalDPS', async () => {
+      const expected = Math.round(oracle.stats.TotalDPS)
+      assert.equal(Math.round(first.result.snapshot.stats.TotalDPS), expected)
+      assert.equal(await page.textContent('#total-dps'), expected.toLocaleString('en-US'))
     })
     await t.test('structured panels render and Full DPS covers all skills', async () => {
       const heads = await page.$$eval('#model-panels h2', (hs) => hs.map((h) => h.textContent))

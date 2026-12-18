@@ -51,27 +51,27 @@ const NEVER = ['buffOnslaught', 'conditionShockEffect']
 
 // The bare build without "Overflowing Power" (+2 to Maximum Power Charges, node 65204): the Power Charge consumers
 // stay (Critical Damage when consuming a Power Charge) and the maximum drops to the base 3 every character has. The
-// only generator left is the socketed Profane Ritual ("the Corpse is consumed and you gain a Power Charge").
+// socketed Profane Ritual still generates charges. Ailith’s Chimes can generate them from Combo in PoB2 0.26.
 const baseMaxXml = bareXml.replace(/(<Spec [^>]*nodes=")([^"]*)"/, (_, pre, nodes) => {
   const kept = nodes.split(',').filter((id) => id !== '65204')
   assert.equal(kept.length, nodes.split(',').length - 1, 'fixture allocates node 65204')
   return `${pre}${kept.join(',')}"`
 })
-// ...and with Profane Ritual disabled too: a consumer with nothing that generates the charges.
-const noGenXml = baseMaxXml.replace(/(<Gem [^>]*)enabled="true"([^>]*nameSpec="Profane Ritual")/, '$1enabled="false"$2')
+// Disable both remaining sources for the consumer-only case.
+const noGenXml = baseMaxXml.replace(/(<Gem [^>]*)enabled="true"([^>]*nameSpec="(?:Profane Ritual|Ailith&apos;s Chimes)")/g, '$1enabled="false"$2')
 assert.notEqual(noGenXml, baseMaxXml)
 
 test('off by default: no autoConfig in the result and numbers unchanged', { skip, timeout: 300_000 }, () => {
   const r = calc(bareXml)
   assert.equal(r.autoConfig, null)
-  assert.equal(Math.round(r.snapshot.stats.TotalDPS), 123650)
+  assert.equal(Math.round(r.snapshot.stats.TotalDPS), 91011)
 })
 
 test('apply: raises DPS, applies Tier 1 keys only, reports baseline', { skip, timeout: 300_000 }, () => {
   const r = calc(bareXml, '--auto-config')
   const a = r.autoConfig
   assert.equal(a.error, undefined)
-  assert.equal(Math.round(a.baselineDPS), 123650)
+  assert.equal(Math.round(a.baselineDPS), 91011)
   assert.ok(a.configuredDPS > a.baselineDPS * 2, `configured ${a.configuredDPS}`)
   assert.equal(r.snapshot.stats.TotalDPS, a.configuredDPS)
   assert.ok(a.applied.length > 0)
@@ -218,7 +218,7 @@ test('leave-one-out keeps an applied input that moves TotalEHP even when DPS doe
 })
 
 test('defensive: being hit is suggested on its EHP delta; Low Life / Low ES / Stunned without a mechanic never are', { skip, timeout: 600_000 }, () => {
-  let xml = beltLine(bareXml, "50% increased Armour if you've been Hit Recently")
+  let xml = beltLine(bareXml, "+3000 to Armour if you've been Hit Recently")
   xml = beltLine(xml, '+15% to all Elemental Resistances while on Low Life')
   xml = beltLine(xml, '30% increased Evasion Rating while on Low Energy Shield')
   xml = beltLine(xml, "+15% to all Elemental Resistances if you've been Stunned Recently")

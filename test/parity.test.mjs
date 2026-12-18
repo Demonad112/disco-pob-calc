@@ -16,9 +16,9 @@ const oracle = JSON.parse(read('fixtures/oracle/ninja-default.oracle.json'))
 const groupsOracle = JSON.parse(read('fixtures/oracle/ninja-default.groups.oracle.json'))
 const withGroups = process.env.PARITY_GROUPS !== '0'
 const fromDist = process.env.PARITY_SOURCE === 'dist'
-const EXPECTED_TOTAL_DPS = 203790
+const EXPECTED_TOTAL_DPS = 148582
 
-test(`wasm engine reproduces PoB2 v0.25.0 for the reference code (${fromDist ? 'dist packs' : 'repo files'})`, { timeout: 600_000 }, async (t) => {
+test(`wasm engine reproduces PoB2 v${oracle.pobVersion} for the reference code (${fromDist ? 'dist packs' : 'repo files'})`, { timeout: 600_000 }, async (t) => {
   const timings = { source: fromDist ? 'dist' : 'repo' }
   let t0 = performance.now()
   const refXml = await decodePobCode(read('fixtures/oracle/ninja-default.code.txt').trim())
@@ -48,7 +48,7 @@ test(`wasm engine reproduces PoB2 v0.25.0 for the reference code (${fromDist ? '
   const mismatches = compareToOracle(first, oracle, withGroups ? groupsOracle : null)
   writeFileSync(ROOT + 'parity-diff.json', JSON.stringify(mismatches, null, 2) + '\n')
 
-  await t.test('TotalDPS is 203,790', () => {
+  await t.test('TotalDPS matches the reference', () => {
     assert.equal(Math.round(first.snapshot.stats.TotalDPS), EXPECTED_TOTAL_DPS)
   })
   await t.test(`every stat matches the oracle (${Object.keys(oracle.stats).length} stats, ${Object.keys(oracle.export.PlayerStat).length} PlayerStats${withGroups ? `, ${groupsOracle.rows.length} group rows` : ''})`, () => {
@@ -88,7 +88,7 @@ test(`wasm engine reproduces PoB2 v0.25.0 for the reference code (${fromDist ? '
   const own = 'fixtures/Yykiuy.txt'
   if (existsSync(ROOT + own)) {
     const ownResult = engine.calc(await decodePobCode(read(own)))
-    await t.test('fixtures/Yykiuy.txt calculates TotalDPS 203,790', () => {
+    await t.test('fixtures/Yykiuy.txt calculates the reference TotalDPS', () => {
       assert.equal(ownResult.error, undefined, ownResult.error)
       assert.equal(Math.round(ownResult.snapshot.stats.TotalDPS), EXPECTED_TOTAL_DPS)
     })
@@ -96,6 +96,17 @@ test(`wasm engine reproduces PoB2 v0.25.0 for the reference code (${fromDist ? '
 
   await t.test('a non-PoB2 XML is rejected', () => {
     assert.match(engine.calc('<nope/>').error, /not a PoB2 export XML/)
+  })
+
+  await t.test('the PoE2 1.0 Shadow export matches the LuaJIT oracle', async () => {
+    const currentXml = await decodePobCode(read('fixtures/oracle/pob2-1-0.code.txt'))
+    const currentOracle = JSON.parse(read('fixtures/oracle/pob2-1-0.oracle.json'))
+    const currentGroups = JSON.parse(read('fixtures/oracle/pob2-1-0.groups.oracle.json'))
+    const current = engine.calc(currentXml, { groups: withGroups })
+    assert.equal(current.error, undefined, current.error)
+    assert.equal(current.snapshot.pinCommit, currentOracle.pinCommit)
+    if (withGroups) assert.equal(current.groups?.rows.length, currentGroups.rows.length)
+    assert.deepEqual(compareToOracle(current, currentOracle, withGroups ? currentGroups : null), [])
   })
 
   writeFileSync(ROOT + 'parity-timings.json', JSON.stringify(timings, null, 2) + '\n')
