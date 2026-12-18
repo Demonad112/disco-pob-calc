@@ -2,7 +2,7 @@
 // test/build-model.test.mjs, which exercises these through decodePobBuild on the ninja-default fixture).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { indexAffixes, sumCombinations, sumParts } from '../web/affix-tiers.mjs'
+import { groupsFor, indexAffixes, sumCombinations, sumParts } from '../web/affix-tiers.mjs'
 
 const table = {
   schema: 2,
@@ -100,4 +100,48 @@ test('a hybrid counts as one affix, not one per line', async () => {
   assert.deepEqual(await budgetWarnings(['+5 to HX', '+5 to HY', '+5 to A', '+5 to B']), [])
   const w = await budgetWarnings(['+5 to HX', '+5 to HY', '+5 to A', '+5 to B', '+5 to C'])
   assert.match(w[0].message, /4 prefixes/)
+})
+
+// ---- PoE2 1.0: Prospero's Coin source & RenamedBases_1_0 fallback ----
+const poe2OneZeroTable = {
+  schema: 3,
+  source: {},
+  tagSets: [['default'], ['armour', 'body_armour', 'default']],
+  weights: [[['default'], [1]], [['body_armour', 'default'], [1, 0]]],
+  bases: {
+    "Prospero's Coin": ["Prospero's Coin", 0, 0],
+    'Adorned Coat': ['Body Armour', 1, 0],
+  },
+  renamedBases: {
+    'Armoured Vest': 'Adorned Coat',
+  },
+  mods: [
+    { id: 'AssassinCoinLife1', s: 'coin', t: 'P', lv: 1, g: 'CoinLife', w: 0, l: [{ p: '+# to maximum Life', r: [[10, 20]] }] },
+    { id: 'BodyLife1', s: 'item', t: 'P', lv: 1, g: 'IncreasedLife', w: 1, l: [{ p: '+# to maximum Life', r: [[50, 60]] }] },
+  ],
+  essences: {},
+}
+
+test("Prospero's Coin uses the coin affix source", async () => {
+  const idx = indexAffixes(poe2OneZeroTable)
+  const spawn = groupsFor(idx, "Prospero's Coin")
+  assert.equal(spawn.src, 'coin')
+  assert.ok(spawn.groups.has('CoinLife'))
+  assert.ok(!spawn.groups.has('IncreasedLife'))
+
+  const xml = `<PathOfBuilding2><Items activeItemSet="1"><Item id="1">Rarity: RARE\nFate Token\nProspero's Coin\nItem Level: 80\nImplicits: 0\n+15 to maximum Life\n</Item><ItemSet id="1"><Slot name="Charm 1" itemId="1"/></ItemSet></Items></PathOfBuilding2>`
+  const { model } = await decodePobBuild(xml, { affixTable: poe2OneZeroTable, gemTable: null })
+  const mod = model.items.byId['1'].mods[0]
+  assert.equal(mod.lookup.status, 'exact')
+  assert.equal(mod.lookup.modId, 'AssassinCoinLife1')
+  assert.equal(mod.lookup.tier, 1)
+})
+
+test('renamedBases resolves pre-1.0 base names on both rare and magic items', () => {
+  const idx = indexAffixes(poe2OneZeroTable)
+  const rare = groupsFor(idx, 'Armoured Vest')
+  assert.equal(rare?.baseName, 'Adorned Coat')
+  assert.equal(rare?.type, 'Body Armour')
+  const magic = groupsFor(idx, 'Healthy Armoured Vest of the Fox')
+  assert.equal(magic?.baseName, 'Adorned Coat')
 })
